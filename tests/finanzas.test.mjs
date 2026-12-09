@@ -367,6 +367,25 @@ test('sales orders read items, discounts and voucher number, and resolve the cli
   }])
 })
 
+test('sales orders from the new backend read lines from detalles and the client name from the order', async () => {
+  handler = rutearOrdenes({
+    ventas: [{
+      id: 20, cliente_nombre: 'Obras SA', cliente_cuil: '20123456789', numero_comprobante: 'B-0000020', estado: 1, estado_nombre: 'Pendiente', fecha: '2026-11-05T10:00:00-03:00', total: '27.00',
+      detalles: [
+        { id: 7, producto: 2, producto_nombre: 'Cemento', cantidad: 2, precio_unitario: '10.00', descuento: '2.00', subtotal: '18.00' },
+        { producto: 4, producto_nombre: 'Arena', cantidad: 3, subtotal: '9.00' }
+      ]
+    }]
+  })
+  const [orden] = await ordenes.obtenerOrdenesVenta()
+  assert.equal(orden.entidad_nombre, 'Obras SA')
+  assert.deepEqual(orden.detalles, [
+    { detalle_id: 7, producto_id: 2, producto_nombre: 'Cemento', cantidad: 2, preciounitario: 10, descuento: 2, subtotal: 18 },
+    // Sin precio unitario ni id de renglón: se deriva del subtotal y de la posición.
+    { detalle_id: 2, producto_id: 4, producto_nombre: 'Arena', cantidad: 3, preciounitario: 3, descuento: 0, subtotal: 9 }
+  ])
+})
+
 test('sales orders fall back to placeholders and keep a missing voucher number as null', async () => {
   handler = rutearOrdenes({
     ventas: [{

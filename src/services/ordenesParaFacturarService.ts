@@ -37,27 +37,30 @@ interface EstadoOrdenCompraCrudo {
   nombre: string
 }
 
-// Ventas ya manda el nombre del estado y de cada producto; el cliente viene solo como id.
-// Los renglones llegan en `items` (el campo `detalles` es solo de escritura).
+// Ventas manda el nombre del estado y de cada producto.
+// Backend nuevo (desde #65): renglones en `detalles` y cliente en `cliente_nombre`.
+// Backend anterior: renglones en `items` y cliente solo como id. Se aceptan los dos.
 interface OrdenVentaItemCrudo {
-  id: number
+  id?: number
   producto: number
   producto_nombre: string
   cantidad: number
-  precio_unitario: string
-  descuento: string
+  precio_unitario?: string
+  descuento?: string
   subtotal: string
 }
 
 interface OrdenVentaCruda {
   id: number
-  cliente: number
+  cliente?: number | null
+  cliente_nombre?: string | null
   numero_comprobante: string | null
   estado: number
   estado_nombre: string
   fecha: string
   total: string
-  items: OrdenVentaItemCrudo[]
+  detalles?: OrdenVentaItemCrudo[]
+  items?: OrdenVentaItemCrudo[]
 }
 
 interface ClienteCrudo {
@@ -118,21 +121,30 @@ export async function obtenerOrdenesVenta(): Promise<OrdenComercial[]> {
   return ordenes.map((orden) => ({
     orden_id: orden.id,
     tipo_orden: 'Venta',
-    origen_id: orden.cliente,
-    entidad_nombre: nombresCliente.get(orden.cliente) ?? `Cliente #${orden.cliente}`,
+    origen_id: orden.cliente ?? 0,
+    entidad_nombre:
+      orden.cliente_nombre ||
+      (orden.cliente == null ? 'Cliente mostrador' : nombresCliente.get(orden.cliente) ?? `Cliente #${orden.cliente}`),
     fecha: orden.fecha,
     estado_nombre: orden.estado_nombre || `Estado #${orden.estado}`,
     total: aNumero(orden.total),
     numero_comprobante: orden.numero_comprobante,
-    detalles: (orden.items ?? []).map((item) => ({
-      detalle_id: item.id,
-      producto_id: item.producto,
-      producto_nombre: item.producto_nombre || `Producto #${item.producto}`,
-      cantidad: item.cantidad,
-      preciounitario: aNumero(item.precio_unitario),
-      descuento: aNumero(item.descuento),
-      subtotal: aNumero(item.subtotal)
-    }))
+    detalles: (orden.detalles ?? orden.items ?? []).map((item, indice) => {
+      const subtotal = aNumero(item.subtotal)
+      const precio =
+        item.precio_unitario != null
+          ? aNumero(item.precio_unitario)
+          : item.cantidad > 0 ? Math.round((subtotal / item.cantidad) * 100) / 100 : 0
+      return {
+        detalle_id: item.id ?? indice + 1,
+        producto_id: item.producto,
+        producto_nombre: item.producto_nombre || `Producto #${item.producto}`,
+        cantidad: item.cantidad,
+        preciounitario: precio,
+        descuento: aNumero(item.descuento),
+        subtotal
+      }
+    })
   }))
 }
 
