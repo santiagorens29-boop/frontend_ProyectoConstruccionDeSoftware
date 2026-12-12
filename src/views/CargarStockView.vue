@@ -109,15 +109,15 @@ async function confirmarReposicion(datos: {
 <template>
   <div class="container-fluid p-0">
     <!-- Encabezado con Botón General de Acción Adaptable -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 gap-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
       <div>
         <h3 class="fw-bold mb-0 text-dark">Carga y Reposición de Stock</h3>
         <p class="text-muted small mb-0">Seleccione un producto de la tabla para gestionar su reposición</p>
       </div>
-      <div class="w-100 w-md-auto">
+      <div class="d-flex gap-2">
         <button
           type="button"
-          class="btn btn-coralon d-flex align-items-center justify-content-center gap-2 px-3 fw-semibold shadow-sm w-100 w-md-auto"
+          class="btn btn-coralon d-flex align-items-center gap-2 px-3 fw-semibold shadow-sm"
           :disabled="!productoSeleccionado"
           title="Registrar el ingreso de stock al inventario"
           @click="abrirModalReponer"
