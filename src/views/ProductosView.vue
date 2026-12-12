@@ -83,10 +83,14 @@ function abrirModalEditar(producto: Producto) {
   mostrarModal.value = true
 }
 
-function cerrarModal() {
-  if (guardando.value) return
+function ocultarModal() {
   mostrarModal.value = false
   productoParaEditar.value = null
+}
+
+function cerrarModal() {
+  if (guardando.value) return
+  ocultarModal()
 }
 
 async function verMovimientos(producto: Producto) {
@@ -131,12 +135,12 @@ async function guardarProducto(datos: any) {
       if (idx !== -1) {
         listaProductos.value[idx] = actualizado
       }
-      cerrarModal()
+      ocultarModal()
       alerta.exito('Producto actualizado', 'Producto actualizado correctamente.')
     } else {
       const nuevoProd = await crearProducto(datos)
       listaProductos.value.unshift(nuevoProd)
-      cerrarModal()
+      ocultarModal()
       alerta.exito('Producto creado', 'Producto creado correctamente.')
     }
   } catch (error) {
