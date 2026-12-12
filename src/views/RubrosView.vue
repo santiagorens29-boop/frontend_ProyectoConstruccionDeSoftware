@@ -5,9 +5,9 @@ import {
   listarRubros,
   crearRubro,
   actualizarRubro,
-  eliminarRubro,
-  mensajeDeError
+  eliminarRubro
 } from '../services/rubrosService'
+import { mensajeErrorScm } from '../utils/erroresScm'
 import ModalRubro from '../components/ModalRubro.vue'
 import { alerta } from '../utils/alertas'
 
@@ -35,7 +35,7 @@ async function cargarRubros() {
   try {
     listaRubros.value = await listarRubros()
   } catch (error) {
-    alerta.error('No se pudieron cargar los rubros', mensajeDeError(error, 'Intentá nuevamente en unos instantes.'))
+    alerta.error('No se pudieron cargar los rubros', mensajeErrorScm(error))
   } finally {
     cargando.value = false
   }
@@ -82,7 +82,7 @@ async function guardarRubro(datos: NuevoRubro) {
     }
     cerrarModal()
   } catch (error) {
-    errorModal.value = mensajeDeError(error, 'No se pudo guardar el rubro.')
+    errorModal.value = mensajeErrorScm(error)
   }
 }
 
@@ -102,10 +102,7 @@ async function eliminarSeleccionado() {
     rubroSeleccionado.value = null
     alerta.exito('Rubro eliminado', 'El rubro se eliminó correctamente.')
   } catch (error) {
-    alerta.error(
-      'No se pudo eliminar el rubro',
-      mensajeDeError(error, 'Verificá que el rubro no tenga productos asociados.')
-    )
+    alerta.error('No se pudo eliminar el rubro', mensajeErrorScm(error))
   }
 }
 </script>

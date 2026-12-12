@@ -10,7 +10,7 @@ import {
   obtenerMovimientosPorProducto
 } from '../services/productosService'
 import { obtenerRubros } from '../services/rubrosService'
-import { mensajeErrorApi } from '../utils/erroresApi'
+import { leerErrorScm, mensajeErrorScm } from '../utils/erroresScm'
 import { alerta } from '../utils/alertas'
 import ModalProducto from '../components/ModalProducto.vue'
 import ModalMovimientos from '../components/ModalMovimientos.vue'
@@ -20,6 +20,16 @@ const listaRubros = ref<Rubro[]>([])
 const filtroBusqueda = ref('')
 const cargando = ref(false)
 const errorCarga = ref('')
+const errorRubros = ref('')
+const erroresCampo = ref<Record<string, string>>({})
+
+// Campo del back -> campo del formulario de ModalProducto
+const CAMPOS_PRODUCTO: Record<string, string> = {
+  nombre: 'nombre',
+  descripcion: 'descripcion',
+  rubro: 'rubro_id',
+  stock_minimo: 'stockminreposicion'
+}
 
 const mostrarModal = ref(false)
 const productoParaEditar = ref<Producto | null>(null)
@@ -33,17 +43,21 @@ const movimientosProductoSeleccionado = ref<MovimientoInventario[]>([])
 async function cargarDatos() {
   cargando.value = true
   errorCarga.value = ''
+  errorRubros.value = ''
   try {
     const [prods, rubs] = await Promise.all([
       obtenerProductos(),
-      obtenerRubros().catch(() => [] as Rubro[])
+      obtenerRubros().catch((error) => {
+        errorRubros.value = `No se pudieron cargar los rubros. ${mensajeErrorScm(error)}`
+        return [] as Rubro[]
+      })
     ])
     listaProductos.value = prods
     listaRubros.value = rubs
-  } catch {
+  } catch (error) {
     listaProductos.value = []
     listaRubros.value = []
-    errorCarga.value = 'No se pudo conectar con el servidor o cargar los datos. Verifique que el servicio esté disponible.'
+    errorCarga.value = `No se pudieron cargar los productos. ${mensajeErrorScm(error)}`
   } finally {
     cargando.value = false
   }
@@ -75,11 +89,13 @@ const productosFiltrados = computed(() => {
 
 function abrirModalCrear() {
   productoParaEditar.value = null
+  erroresCampo.value = {}
   mostrarModal.value = true
 }
 
 function abrirModalEditar(producto: Producto) {
   productoParaEditar.value = { ...producto }
+  erroresCampo.value = {}
   mostrarModal.value = true
 }
 
@@ -100,7 +116,7 @@ async function verMovimientos(producto: Producto) {
     mostrarModalMovimientos.value = true
   } catch (error) {
     movimientosProductoSeleccionado.value = []
-    alerta.error('Error al cargar movimientos', mensajeErrorApi(error))
+    alerta.error('Error al cargar movimientos', mensajeErrorScm(error))
   }
 }
 
@@ -121,13 +137,14 @@ async function solicitarBaja(producto: Producto) {
     if (idx !== -1) listaProductos.value[idx].activo = false
     alerta.exito('Producto inactivado', `El producto "${producto.nombre}" fue inactivado correctamente.`)
   } catch (error) {
-    alerta.error('Error al inactivar', mensajeErrorApi(error))
+    alerta.error('No se pudo inactivar el producto', mensajeErrorScm(error))
   }
 }
 
 async function guardarProducto(datos: any) {
   if (guardando.value) return
   guardando.value = true
+  erroresCampo.value = {}
   try {
     if (datos.producto_id) {
       const actualizado = await actualizarProducto(datos.producto_id, datos)
@@ -144,7 +161,9 @@ async function guardarProducto(datos: any) {
       alerta.exito('Producto creado', 'Producto creado correctamente.')
     }
   } catch (error) {
-    alerta.error('Error al guardar producto', mensajeErrorApi(error))
+    const { mensaje, campos } = leerErrorScm(error, CAMPOS_PRODUCTO)
+    erroresCampo.value = campos
+    alerta.error('Error al guardar producto', mensaje)
   } finally {
     guardando.value = false
   }
@@ -208,6 +227,11 @@ async function guardarProducto(datos: any) {
       >
         Reintentar
       </button>
+    </div>
+
+    <!-- Aviso si fallaron los rubros (el catálogo se carga igual) -->
+    <div v-if="errorRubros && !errorCarga" class="alert alert-warning mb-4" role="alert">
+      {{ errorRubros }}
     </div>
 
     <!-- Tabla Responsive con Botones por Fila -->
@@ -302,6 +326,7 @@ async function guardarProducto(datos: any) {
       :mostrar="mostrarModal"
       :producto-a-editar="productoParaEditar"
       :guardando="guardando"
+      :errores-campo="erroresCampo"
       @cerrar="cerrarModal"
       @guardar="guardarProducto"
     />
