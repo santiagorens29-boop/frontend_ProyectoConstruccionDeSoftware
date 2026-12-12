@@ -60,26 +60,36 @@ watch(
   }
 )
 
+// Deja el formulario vacío (alta) o con los datos del producto (edición).
+function reiniciarFormulario() {
+  const producto = props.productoAEditar
+  if (producto) {
+    formulario.value = {
+      producto_id: producto.producto_id,
+      nombre: producto.nombre,
+      descripcion: producto.descripcion,
+      rubro_id: producto.rubro_id,
+      stockminreposicion: producto.stockminreposicion,
+      stockactual: producto.stockactual,
+      activo: producto.activo
+    }
+  } else {
+    formulario.value = {
+      nombre: '',
+      descripcion: '',
+      rubro_id: listaRubros.value[0]?.rubro_id || 0,
+      stockminreposicion: 0
+    }
+  }
+}
+
+// Se reinicia cada vez que el modal se abre o cambia el producto a editar,
+// así lo escrito en un alta anterior (cancelada, cerrada o creada) no persiste.
 watch(
-  () => props.productoAEditar,
-  (nuevoValor) => {
-    if (nuevoValor) {
-      formulario.value = {
-        producto_id: nuevoValor.producto_id,
-        nombre: nuevoValor.nombre,
-        descripcion: nuevoValor.descripcion,
-        rubro_id: nuevoValor.rubro_id,
-        stockminreposicion: nuevoValor.stockminreposicion,
-        stockactual: nuevoValor.stockactual,
-        activo: nuevoValor.activo
-      }
-    } else {
-      formulario.value = {
-        nombre: '',
-        descripcion: '',
-        rubro_id: listaRubros.value[0]?.rubro_id || 0,
-        stockminreposicion: 0
-      }
+  () => [props.mostrar, props.productoAEditar] as const,
+  ([abierto]) => {
+    if (abierto) {
+      reiniciarFormulario()
     }
   },
   { immediate: true }
