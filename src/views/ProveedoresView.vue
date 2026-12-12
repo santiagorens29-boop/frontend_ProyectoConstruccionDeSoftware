@@ -236,7 +236,7 @@ onMounted(cargarProveedores)
     <!-- Tabla -->
     <div class="card shadow-sm border-0 overflow-hidden d-none d-lg-block">
       <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
+        <table class="table table-striped table-hover tabla-listado align-middle mb-0">
           <thead class="table-dark-custom">
             <tr>
               <th scope="col" class="ps-3 py-3" :aria-sort="ariaOrden('proveedor_id')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('proveedor_id', 'ID')" @click="ordenarPor('proveedor_id')">ID <span aria-hidden="true">{{ indicadorOrden('proveedor_id') }}</span></button></th>
@@ -295,6 +295,11 @@ onMounted(cargarProveedores)
 </template>
 
 <style scoped>
+.tabla-listado {
+  --bs-table-bg: #ffffff;
+  --bs-table-striped-bg: #f2f2f2;
+}
+
 .proveedor-tarjeta { border: 1px solid #e4dfdc; color: inherit; font: inherit; }
 .proveedor-tarjeta:hover:not(:disabled) { border-color: #b33e14; background-color: #fff8f4; }
 .proveedor-tarjeta:focus-visible { outline: 2px solid #b33e14; outline-offset: 3px; }

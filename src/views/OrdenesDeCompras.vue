@@ -299,7 +299,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
       <p v-else-if="!errorConsulta && !ordenesFiltradas.length" class="text-center p-4 text-muted mb-0">{{ filtroBusqueda || filtroEstado ? 'No hay órdenes que coincidan con los filtros.' : 'No hay órdenes registradas.' }}</p>
     </section>
     <div class="card border-0 shadow-sm overflow-hidden d-none d-lg-block" :aria-busy="cargando"><div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
+      <table class="table table-striped table-hover tabla-listado align-middle mb-0">
         <thead class="table-dark-custom"><tr>
           <th scope="col" :aria-sort="ariaOrden('numero')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('numero', 'número de orden')" @click="ordenarPor('numero')">N° Orden <span aria-hidden="true">{{ indicadorOrden('numero') }}</span></button></th>
           <th scope="col" :aria-sort="ariaOrden('proveedor')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('proveedor', 'proveedor')" @click="ordenarPor('proveedor')">Proveedor <span aria-hidden="true">{{ indicadorOrden('proveedor') }}</span></button></th>
@@ -331,6 +331,11 @@ onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
   </div>
 </template>
 <style scoped>
+.tabla-listado {
+  --bs-table-bg: #ffffff;
+  --bs-table-striped-bg: #f2f2f2;
+}
+
 .badge-cuit {
   background-color: #332d2a;
   color: #c9881e;
