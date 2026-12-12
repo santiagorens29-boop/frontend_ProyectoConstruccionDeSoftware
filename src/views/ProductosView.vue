@@ -150,15 +150,15 @@ async function guardarProducto(datos: any) {
 <template>
   <div class="container-fluid p-0">
     <!-- Header y Acción Principal -->
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center mb-4 gap-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
       <div>
         <h3 class="fw-bold mb-0 text-dark">Catálogo de Productos</h3>
         <p class="text-muted small mb-0">Gestión de inventario y catálogo del corralón</p>
       </div>
 
-      <div class="w-100 w-md-auto">
+      <div class="d-flex gap-2">
         <button 
-          class="btn btn-coralon d-flex align-items-center justify-content-center gap-2 px-3 fw-semibold w-100 w-md-auto shadow-sm"
+          class="btn btn-coralon d-flex align-items-center gap-2 px-3 fw-semibold shadow-sm"
           title="Crear un nuevo producto en el catálogo"
           @click="abrirModalCrear"
         >
