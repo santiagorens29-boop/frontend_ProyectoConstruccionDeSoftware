@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import type { Producto } from '../types/producto'
 import { obtenerProveedores } from '../services/proveedoresService'
 import type { Proveedor } from '../types/proveedor'
+import { mensajeErrorScm } from '../utils/erroresScm'
 
 const props = defineProps<{
   mostrar: boolean
@@ -22,6 +23,7 @@ const emit = defineEmits<{
 
 const proveedores = ref<Proveedor[]>([])
 const cargandoProveedores = ref(false)
+const errorProveedores = ref('')
 const proveedorSeleccionadoId = ref<number | ''>('')
 const cantidad = ref<number>(1)
 const observacion = ref<string>('')
@@ -38,6 +40,7 @@ watch(() => props.mostrar, async (abierto) => {
     observacion.value = 'Reposición de stock vía orden de compra'
     errorValidacion.value = ''
     proveedorSeleccionadoId.value = ''
+    errorProveedores.value = ''
 
     cargandoProveedores.value = true
     try {
@@ -52,8 +55,8 @@ watch(() => props.mostrar, async (abierto) => {
         proveedorSeleccionadoId.value = proveedores.value[0].proveedor_id
       }
     } catch (error) {
-      console.error('Error cargando proveedores:', error)
       proveedores.value = []
+      errorProveedores.value = `No se pudieron cargar los proveedores. ${mensajeErrorScm(error)}`
     } finally {
       cargandoProveedores.value = false
     }
@@ -184,7 +187,10 @@ function guardar() {
                     </template>
                   </option>
                 </select>
-                <div v-if="!cargandoProveedores && proveedores.length === 0" class="text-danger small mt-1">
+                <div v-if="errorProveedores" class="text-danger small mt-1" role="alert">
+                  {{ errorProveedores }}
+                </div>
+                <div v-else-if="!cargandoProveedores && proveedores.length === 0" class="text-danger small mt-1">
                   No se encontraron proveedores que suministren este producto.
                 </div>
               </div>

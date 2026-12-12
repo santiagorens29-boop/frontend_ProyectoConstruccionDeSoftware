@@ -79,12 +79,10 @@ export async function actualizarProducto(id: number, datos: Partial<Producto>): 
   return mapearProductoDesdeBackend(respuesta.data)
 }
 
+// Baja lógica: el back marca activo=false. Si la rechaza (ej. 409 por stock
+// disponible) el error sube tal cual para mostrar el motivo real.
 export async function inactivarProducto(id: number): Promise<void> {
-  try {
-    await api.delete(`${RUTA_PRODUCTOS}${id}/`)
-  } catch {
-    await api.patch(`${RUTA_PRODUCTOS}${id}/`, { activo: false })
-  }
+  await api.delete(`${RUTA_PRODUCTOS}${id}/`)
 }
 
 export async function obtenerMovimientosPorProducto(productoId: number): Promise<MovimientoInventario[]> {

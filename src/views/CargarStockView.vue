@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import type { Producto } from '../types/producto'
 import { obtenerProductos } from '../services/productosService'
 import { crearOrdenCompra } from '../services/comprasService'
-import { mensajeErrorApi } from '../utils/erroresApi'
+import { mensajeErrorScm } from '../utils/erroresScm'
 import { alerta } from '../utils/alertas'
 import ModalReponerStock from '../components/ModalReponerStock.vue'
 
@@ -21,9 +21,9 @@ async function cargarListaProductos() {
   try {
     const data = await obtenerProductos()
     productos.value = data
-  } catch {
+  } catch (error) {
     productos.value = []
-    errorCarga.value = 'No se pudo conectar con el servidor o cargar los datos. Verifique que el servicio esté disponible.'
+    errorCarga.value = `No se pudieron cargar los productos. ${mensajeErrorScm(error)}`
   } finally {
     cargando.value = false
   }
@@ -101,7 +101,7 @@ async function confirmarReposicion(datos: {
       `Orden de compra creada con éxito para "${prod.nombre}" (${datos.cantidad} un.). Quedó registrada en Compras para su aprobación.`
     )
   } catch (error) {
-    alerta.error('Error al generar orden de compra', mensajeErrorApi(error))
+    alerta.error('Error al generar orden de compra', mensajeErrorScm(error))
   }
 }
 </script>

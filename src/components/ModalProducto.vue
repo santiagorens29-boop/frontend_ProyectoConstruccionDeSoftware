@@ -3,12 +3,15 @@ import { ref, watch, onMounted } from 'vue'
 import type { Producto, NuevoProducto } from '../types/producto'
 import { obtenerRubros } from '../services/rubrosService'
 import type { Rubro } from '../types/rubro'
+import { mensajeErrorScm } from '../utils/erroresScm'
 
 interface Props {
   mostrar: boolean
   productoAEditar: Producto | null
   guardando?: boolean
   error?: string
+  /** Errores del back por campo del formulario (nombre, descripcion, rubro_id, stockminreposicion). */
+  erroresCampo?: Record<string, string>
 }
 
 const props = defineProps<Props>()
@@ -19,6 +22,7 @@ const emit = defineEmits<{
 }>()
 
 const listaRubros = ref<Rubro[]>([])
+const errorRubros = ref('')
 
 const formulario = ref<{
   producto_id?: number
@@ -36,14 +40,16 @@ const formulario = ref<{
 })
 
 async function cargarRubros() {
+  errorRubros.value = ''
   try {
     const rubrosCargados = await obtenerRubros()
     listaRubros.value = rubrosCargados
     if (!props.productoAEditar && rubrosCargados.length > 0 && !formulario.value.rubro_id) {
       formulario.value.rubro_id = rubrosCargados[0].rubro_id
     }
-  } catch {
+  } catch (error) {
     listaRubros.value = []
+    errorRubros.value = `No se pudieron cargar los rubros. ${mensajeErrorScm(error)}`
   }
 }
 
@@ -145,9 +151,11 @@ function guardarProducto() {
                     v-model="formulario.nombre"
                     type="text"
                     class="form-control custom-input"
+                    :class="{ 'is-invalid': erroresCampo?.nombre }"
                     placeholder="Ej: Cemento Portland 50kg"
                     required
                   />
+                  <div v-if="erroresCampo?.nombre" class="invalid-feedback d-block">{{ erroresCampo.nombre }}</div>
                 </div>
 
                 <!-- Rubro -->
@@ -157,15 +165,18 @@ function guardarProducto() {
                     id="productoRubro"
                     v-model.number="formulario.rubro_id"
                     class="form-select custom-input"
+                    :class="{ 'is-invalid': erroresCampo?.rubro_id || errorRubros }"
                     required
                   >
                     <option v-if="listaRubros.length === 0" :value="0" disabled>
-                      Sin rubros disponibles
+                      {{ errorRubros ? 'No se pudieron cargar los rubros' : 'Sin rubros disponibles' }}
                     </option>
                     <option v-for="rubro in listaRubros" :key="rubro.rubro_id" :value="rubro.rubro_id">
                       {{ rubro.nombre }}
                     </option>
                   </select>
+                  <div v-if="errorRubros" class="invalid-feedback d-block">{{ errorRubros }}</div>
+                  <div v-if="erroresCampo?.rubro_id" class="invalid-feedback d-block">{{ erroresCampo.rubro_id }}</div>
                 </div>
 
                 <!-- Descripción -->
@@ -175,10 +186,12 @@ function guardarProducto() {
                     id="productoDescripcion"
                     v-model="formulario.descripcion"
                     class="form-control custom-input"
+                    :class="{ 'is-invalid': erroresCampo?.descripcion }"
                     rows="3"
                     placeholder="Detalles y especificaciones del material..."
                     required
                   ></textarea>
+                  <div v-if="erroresCampo?.descripcion" class="invalid-feedback d-block">{{ erroresCampo.descripcion }}</div>
                 </div>
 
                 <!-- Stock Mínimo Reposición -->
@@ -190,9 +203,11 @@ function guardarProducto() {
                     type="number"
                     min="0"
                     class="form-control custom-input"
+                    :class="{ 'is-invalid': erroresCampo?.stockminreposicion }"
                     placeholder="0"
                     required
                   />
+                  <div v-if="erroresCampo?.stockminreposicion" class="invalid-feedback d-block">{{ erroresCampo.stockminreposicion }}</div>
                   <div class="form-text text-muted">
                     El precio se administra directamente en base a las listas de cada proveedor asociado.
                   </div>

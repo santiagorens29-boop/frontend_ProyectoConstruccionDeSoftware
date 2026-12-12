@@ -70,15 +70,3 @@ export async function actualizarRubro(id: number, datos: NuevoRubro): Promise<Ru
 export async function eliminarRubro(id: number): Promise<void> {
   await api.delete(`${RUTA_RUBROS}${id}/`)
 }
-
-/**
- * Extrae un mensaje legible de un error de la API (400 con errores por campo).
- */
-export function mensajeDeError(error: any, porDefecto: string): string {
-  const data = error?.response?.data
-  if (data && typeof data === 'object') {
-    const mensajes = Object.values(data).flat().filter((m) => typeof m === 'string')
-    if (mensajes.length) return mensajes.join(' ')
-  }
-  return porDefecto
-}
