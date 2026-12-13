@@ -212,6 +212,7 @@ function guardarProducto() {
                     v-model.number="formulario.stockminreposicion"
                     type="number"
                     min="0"
+                    max="2147483647"
                     class="form-control custom-input"
                     :class="{ 'is-invalid': erroresCampo?.stockminreposicion }"
                     placeholder="0"
