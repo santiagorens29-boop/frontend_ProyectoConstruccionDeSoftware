@@ -66,6 +66,8 @@ function cerrarModalReponer() {
   mostrarModalReponer.value = false
 }
 
+const CANTIDAD_MAXIMA_STOCK = 99999
+
 async function confirmarReposicion(datos: {
   producto_id: number
   proveedor_id: number
@@ -75,6 +77,18 @@ async function confirmarReposicion(datos: {
 }) {
   const prod = productos.value.find(p => (p.id ?? p.producto_id) === datos.producto_id)
   if (!prod) return
+
+  if (
+    !Number.isInteger(datos.cantidad) ||
+    datos.cantidad <= 0 ||
+    datos.cantidad > CANTIDAD_MAXIMA_STOCK
+  ) {
+    alerta.error(
+      'Cantidad inválida',
+      `La cantidad a reponer debe ser un número entero entre 1 y ${CANTIDAD_MAXIMA_STOCK}.`
+    )
+    return
+  }
 
   try {
     const hoy = new Date().toISOString().split('T')[0]

@@ -73,17 +73,21 @@ function obtenerNombreRubro(rubroId: number, rubroNombre?: string): string {
   return r ? r.nombre : `Rubro #${rubroId}`
 }
 
-// Filtra productos activos que coincidan con la búsqueda
+// Filtra productos activos que coincidan con la búsqueda y ordena del más reciente al más antiguo
 const productosFiltrados = computed(() => {
   const busqueda = filtroBusqueda.value.toLowerCase().trim()
   const productosActivos = listaProductos.value.filter(p => p.activo !== false)
 
-  if (!busqueda) return productosActivos
+  const resultado = busqueda
+    ? productosActivos.filter((p) =>
+        p.nombre.toLowerCase().includes(busqueda) ||
+        p.descripcion.toLowerCase().includes(busqueda) ||
+        obtenerNombreRubro(p.rubro_id, p.rubro_nombre).toLowerCase().includes(busqueda)
+      )
+    : productosActivos
 
-  return productosActivos.filter((p) =>
-    p.nombre.toLowerCase().includes(busqueda) ||
-    p.descripcion.toLowerCase().includes(busqueda) ||
-    obtenerNombreRubro(p.rubro_id, p.rubro_nombre).toLowerCase().includes(busqueda)
+  return [...resultado].sort(
+    (a, b) => (b.id ?? b.producto_id ?? 0) - (a.id ?? a.producto_id ?? 0)
   )
 })
 
@@ -287,9 +291,12 @@ async function guardarProducto(datos: any) {
                     type="button"
                     class="btn btn-outline-secondary"
                     title="Consultar historial de movimientos del producto"
+                    aria-label="Consultar historial de movimientos del producto"
                     @click="verMovimientos(producto)"
                   >
-                    👁
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                      <path fill-rule="evenodd" d="M1 11.5a.5.5 0 0 0 .5.5h11.793l-3.147 3.146a.5.5 0 0 0 .708.708l4-4a.5.5 0 0 0 0-.708l-4-4a.5.5 0 0 0-.708.708L13.293 11H1.5a.5.5 0 0 0-.5.5m14-7a.5.5 0 0 1-.5.5H2.707l3.147 3.146a.5.5 0 1 1-.708.708l-4-4a.5.5 0 0 1 0-.708l4-4a.5.5 0 1 1 .708.708L2.707 4H14.5a.5.5 0 0 1 .5.5"/>
+                    </svg>
                   </button>
                   <button
                     type="button"
