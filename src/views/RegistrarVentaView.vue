@@ -132,6 +132,25 @@ function agregarProducto(producto: ProductoVenta) {
 }
 
 // La cantidad es un número entero, mínimo 1 y como máximo el stock actual del producto
+// Cantidad válida: número entero de 1 hasta el stock del producto
+function cantidadValida(item: ItemVenta): boolean {
+  return Number.isInteger(item.cantidad) && item.cantidad >= 1 && item.cantidad <= item.stock
+}
+
+// No se pueden tipear signos ni decimales: solo dígitos
+function bloquearTeclaCantidad(evento: KeyboardEvent) {
+  if (['-', '+', 'e', 'E', '.', ','].includes(evento.key)) evento.preventDefault()
+}
+
+// Si igual llega un número menor a 1 (por ejemplo, pegado), vuelve a 1 al instante
+function alEscribirCantidad(item: ItemVenta, evento: Event) {
+  const campo = evento.target as HTMLInputElement
+  if (campo.value !== '' && Number(campo.value) < 1) {
+    campo.value = '1'
+    item.cantidad = 1
+  }
+}
+
 function corregirCantidad(item: ItemVenta) {
   let cantidad = Math.floor(Number(item.cantidad))
   if (!Number.isFinite(cantidad) || cantidad < 1) cantidad = 1
@@ -150,7 +169,9 @@ function quitarItem(id: number) {
   items.value = items.value.filter((i) => i.id !== id)
 }
 
+// Una cantidad inválida (vacía, negativa, de más) no suma al total
 function subtotalItem(item: ItemVenta) {
+  if (!cantidadValida(item)) return 0
   return Math.round(item.cantidad * item.precioUnitario * 100) / 100
 }
 
@@ -164,9 +185,7 @@ const metodoPago = ref(METODOS_PAGO[0])
 const guardando = ref(false)
 
 // El botón "Generar orden de venta" queda inactivo hasta que todo esté en orden
-const cantidadesValidas = computed(() =>
-  items.value.every((i) => Number.isInteger(i.cantidad) && i.cantidad >= 1 && i.cantidad <= i.stock)
-)
+const cantidadesValidas = computed(() => items.value.every(cantidadValida))
 
 const faltaParaGenerar = computed(() => {
   if (!clienteEncontrado.value) return 'Buscá un cliente por CUIL.'
@@ -359,6 +378,8 @@ async function generarOrdenVenta() {
                       :max="item.stock"
                       step="1"
                       class="form-control form-control-sm"
+                      @keydown="bloquearTeclaCantidad($event)"
+                      @input="alEscribirCantidad(item, $event)"
                       @change="corregirCantidad(item)"
                     />
                     <div class="text-muted" style="font-size: 0.7rem;">máx. {{ item.stock }}</div>

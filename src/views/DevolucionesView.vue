@@ -173,6 +173,21 @@ const itemsSeleccionadosCount = computed(
   () => Object.values(itemsSeleccionados.value).filter((i) => i.seleccionado).length
 )
 
+// No se pueden tipear signos ni decimales en la cantidad a devolver
+function bloquearTeclaCantidad(evento: KeyboardEvent) {
+  if (['-', '+', 'e', 'E', '.', ','].includes(evento.key)) evento.preventDefault()
+}
+
+// Si igual llega un número menor a 1 (por ejemplo, pegado), vuelve a 1 al instante
+function alEscribirCantidad(productoId: number, evento: Event) {
+  const campo = evento.target as HTMLInputElement
+  const seleccion = itemsSeleccionados.value[productoId]
+  if (seleccion && campo.value !== '' && Number(campo.value) < 1) {
+    campo.value = '1'
+    seleccion.cantidad = 1
+  }
+}
+
 // Monto estimado a reembolsar: lo realmente cobrado por cada producto (con su descuento), en proporción a lo que se devuelve.
 // El monto definitivo lo calcula el servidor al generar la nota de crédito.
 const montoAReembolsar = computed(() => {
@@ -181,6 +196,10 @@ const montoAReembolsar = computed(() => {
   return venta.items.reduce((acc, item) => {
     const seleccion = itemsSeleccionados.value[item.productoId]
     if (!seleccion?.seleccionado || item.cantidadVendida === 0) return acc
+    // una cantidad inválida (vacía, negativa o mayor a lo que falta devolver) no suma al monto
+    const cantidadOk =
+      Number.isInteger(seleccion.cantidad) && seleccion.cantidad >= 1 && seleccion.cantidad <= pendienteDeDevolver(item)
+    if (!cantidadOk) return acc
     return acc + (item.subtotal * seleccion.cantidad) / item.cantidadVendida
   }, 0)
 })
@@ -407,8 +426,11 @@ async function generarNotaCredito() {
                       type="number"
                       min="1"
                       :max="pendienteDeDevolver(item)"
+                      step="1"
                       class="form-control form-control-sm"
                       :disabled="!itemsSeleccionados[item.productoId].seleccionado"
+                      @keydown="bloquearTeclaCantidad($event)"
+                      @input="alEscribirCantidad(item.productoId, $event)"
                     />
                   </td>
                   <td class="pe-3">
