@@ -4,6 +4,7 @@ import type { Producto } from '../types/producto'
 import { obtenerProveedores } from '../services/proveedoresService'
 import type { Proveedor } from '../types/proveedor'
 import { mensajeErrorScm } from '../utils/erroresScm'
+import { CANTIDAD_MAXIMA } from '../utils/validacionesCompras'
 
 const props = defineProps<{
   mostrar: boolean
@@ -103,6 +104,11 @@ function guardar() {
 
   if (!cantidad.value || cantidad.value <= 0 || !Number.isInteger(Number(cantidad.value))) {
     errorValidacion.value = 'Ingrese una cantidad entera mayor a 0.'
+    return
+  }
+
+  if (cantidad.value > CANTIDAD_MAXIMA) {
+    errorValidacion.value = `Ingrese una cantidad de hasta ${CANTIDAD_MAXIMA.toLocaleString('es-AR')}.`
     return
   }
 
@@ -207,6 +213,7 @@ function guardar() {
                       v-model.number="cantidad"
                       type="number"
                       min="1"
+                      :max="CANTIDAD_MAXIMA"
                       step="1"
                       class="form-control"
                       placeholder="Ej: 50"
