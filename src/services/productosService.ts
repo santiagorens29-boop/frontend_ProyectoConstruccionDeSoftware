@@ -55,8 +55,10 @@ export async function obtenerProductos(): Promise<Producto[]> {
 }
 
 export async function crearProducto(datos: NuevoProducto & { codigo?: string }): Promise<Producto> {
+  // El código (ART-0001, ART-0002...) lo asigna el back: es el único que puede
+  // garantizar que no se repita cuando dos personas dan de alta a la vez.
   const payload = {
-    codigo: datos.codigo || `ART-${Date.now().toString().slice(-4)}`,
+    ...(datos.codigo ? { codigo: datos.codigo } : {}),
     nombre: datos.nombre,
     descripcion: datos.descripcion,
     rubro: datos.rubro_id,
