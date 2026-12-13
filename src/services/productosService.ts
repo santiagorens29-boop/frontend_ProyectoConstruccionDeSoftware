@@ -1,4 +1,5 @@
 import api from '../lib/api'
+import { obtenerTodasLasPaginas } from './paginacion'
 import type {
   Producto,
   NuevoProducto,
@@ -14,13 +15,6 @@ export interface ProductoProveedor {
   codigo?: string
   precio?: number
   rubro?: number | string
-}
-
-interface RespuestaProductosAPI {
-  count?: number
-  next?: string | null
-  previous?: string | null
-  results?: any[]
 }
 
 function mapearProductoDesdeBackend(item: any): Producto {
@@ -45,12 +39,9 @@ function mapearProductoDesdeBackend(item: any): Producto {
   }
 }
 
+// El back pagina de a 20: se recorren todas las páginas para no cortar el catálogo.
 export async function obtenerProductos(): Promise<Producto[]> {
-  const respuesta = await api.get<RespuestaProductosAPI | any[]>(RUTA_PRODUCTOS)
-  const items = Array.isArray(respuesta.data)
-    ? respuesta.data
-    : (respuesta.data?.results || [])
-
+  const items = await obtenerTodasLasPaginas<any>(RUTA_PRODUCTOS)
   return items.map(mapearProductoDesdeBackend)
 }
 
@@ -88,10 +79,9 @@ export async function inactivarProducto(id: number): Promise<void> {
 }
 
 export async function obtenerMovimientosPorProducto(productoId: number): Promise<MovimientoInventario[]> {
-  const respuesta = await api.get<any>(`/scm/movimientos-inventario/?producto=${productoId}`)
-  const items = Array.isArray(respuesta.data)
-    ? respuesta.data
-    : (respuesta.data?.results || [])
+  const items = await obtenerTodasLasPaginas<any>(
+    `/scm/movimientos-inventario/?producto=${productoId}`
+  )
 
   return items.map((m: any) => ({
     movimientoinventario_id: m.id ?? m.movimientoinventario_id,
