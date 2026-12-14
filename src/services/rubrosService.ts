@@ -1,51 +1,27 @@
 import api from '../lib/api'
+import { obtenerTodasLasPaginas } from './paginacion'
 import type { Rubro, RubroAPI, NuevoRubro } from '../types/rubro'
 
 const RUTA_RUBROS = '/scm/rubros/'
-
-interface RespuestaRubrosAPI {
-  count?: number
-  next?: string | null
-  previous?: string | null
-  results?: Array<{ id: number; nombre: string; descripcion?: string }>
-}
-
-export async function obtenerRubros(): Promise<Rubro[]> {
-  const respuesta = await api.get<RespuestaRubrosAPI | Rubro[]>(RUTA_RUBROS)
-
-  const items = Array.isArray(respuesta.data)
-    ? respuesta.data
-    : (respuesta.data?.results || [])
-
-  return items.map((r: any) => ({
-    rubro_id: r.id ?? r.rubro_id,
-    id: r.id ?? r.rubro_id,
-    nombre: r.nombre,
-    descripcion: r.descripcion
-  }))
-}
-
-interface RespuestaPaginada<T> {
-  count: number
-  next: string | null
-  results: T[]
-}
 
 /**
  * GET: Obtener todos los rubros del ABM (recorre las páginas del backend)
  */
 export async function listarRubros(): Promise<RubroAPI[]> {
-  const rubros: RubroAPI[] = []
-  let pagina = 1
-  while (true) {
-    const respuesta = await api.get<RubroAPI[] | RespuestaPaginada<RubroAPI>>(RUTA_RUBROS, {
-      params: { page: pagina }
-    })
-    if (Array.isArray(respuesta.data)) return respuesta.data
-    rubros.push(...respuesta.data.results)
-    if (!respuesta.data.next) return rubros
-    pagina++
-  }
+  return obtenerTodasLasPaginas<RubroAPI>(RUTA_RUBROS)
+}
+
+/**
+ * GET: Obtener todos los rubros con el formato que usan Productos y sus selectores
+ */
+export async function obtenerRubros(): Promise<Rubro[]> {
+  const rubros = await listarRubros()
+  return rubros.map((r) => ({
+    rubro_id: r.id,
+    id: r.id,
+    nombre: r.nombre,
+    descripcion: r.descripcion
+  }))
 }
 
 /**

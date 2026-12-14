@@ -14,7 +14,6 @@ import { alerta } from '../utils/alertas'
 const listaRubros = ref<RubroAPI[]>([])
 const cargando = ref(false)
 const filtroBusqueda = ref('')
-const rubroSeleccionado = ref<RubroAPI | null>(null)
 
 const mostrarModal = ref(false)
 const rubroParaEditar = ref<RubroAPI | null>(null)
@@ -43,19 +42,14 @@ async function cargarRubros() {
 
 onMounted(cargarRubros)
 
-function seleccionarFila(rubro: RubroAPI) {
-  rubroSeleccionado.value = rubroSeleccionado.value?.id === rubro.id ? null : rubro
-}
-
 function abrirModalCrear() {
   rubroParaEditar.value = null
   errorModal.value = ''
   mostrarModal.value = true
 }
 
-function abrirModalEditar() {
-  if (!rubroSeleccionado.value) return
-  rubroParaEditar.value = { ...rubroSeleccionado.value }
+function abrirModalEditar(rubro: RubroAPI) {
+  rubroParaEditar.value = { ...rubro }
   errorModal.value = ''
   mostrarModal.value = true
 }
@@ -73,7 +67,6 @@ async function guardarRubro(datos: NuevoRubro) {
       const actualizado = await actualizarRubro(rubroParaEditar.value.id, datos)
       const index = listaRubros.value.findIndex((r) => r.id === actualizado.id)
       if (index !== -1) listaRubros.value[index] = actualizado
-      rubroSeleccionado.value = actualizado
       alerta.exito('Rubro actualizado', 'El rubro se actualizó correctamente.')
     } else {
       await crearRubro(datos)
@@ -86,9 +79,7 @@ async function guardarRubro(datos: NuevoRubro) {
   }
 }
 
-async function eliminarSeleccionado() {
-  const rubro = rubroSeleccionado.value
-  if (!rubro) return
+async function solicitarEliminacion(rubro: RubroAPI) {
   const confirmado = await alerta.confirmar(
     'Eliminar rubro',
     `¿Eliminar el rubro "${rubro.nombre}"?`,
@@ -99,7 +90,6 @@ async function eliminarSeleccionado() {
   try {
     await eliminarRubro(rubro.id)
     listaRubros.value = listaRubros.value.filter((r) => r.id !== rubro.id)
-    rubroSeleccionado.value = null
     alerta.exito('Rubro eliminado', 'El rubro se eliminó correctamente.')
   } catch (error) {
     alerta.error('No se pudo eliminar el rubro', mensajeErrorScm(error))
@@ -117,27 +107,14 @@ async function eliminarSeleccionado() {
 
       <div class="d-flex gap-2">
         <button
-          class="btn btn-outline-danger fw-semibold px-3"
-          :disabled="!rubroSeleccionado"
-          title="Eliminar el rubro seleccionado del catálogo"
-          @click="eliminarSeleccionado"
-        >
-          Eliminar
-        </button>
-        <button
-          class="btn btn-outline-coralon fw-semibold px-3"
-          :disabled="!rubroSeleccionado"
-          title="Editar los datos del rubro seleccionado"
-          @click="abrirModalEditar"
-        >
-          Editar Seleccionado
-        </button>
-        <button
-          class="btn btn-coralon fw-semibold px-3"
+          class="btn btn-coralon d-flex align-items-center gap-2 px-3 fw-semibold shadow-sm"
           title="Crear una nueva categoría de productos"
           @click="abrirModalCrear"
         >
-          Nuevo Rubro
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 4a.5.5 0 0 1 .5.5v3h3a.5.5 0 0 1 0 1h-3v3a.5.5 0 0 1-1 0v-3h-3a.5.5 0 0 1 0-1h3v-3A.5.5 0 0 1 8 4"/>
+          </svg>
+          <span>Nuevo Rubro</span>
         </button>
       </div>
     </div>
@@ -167,27 +144,48 @@ async function eliminarSeleccionado() {
             <tr>
               <th scope="col" class="ps-3 py-3">ID</th>
               <th scope="col" class="py-3" title="Nombre identificador de la categoría">Nombre</th>
-              <th scope="col" class="py-3 pe-3">Descripción</th>
+              <th scope="col" class="py-3">Descripción</th>
+              <th scope="col" class="pe-3 py-3 text-end" style="min-width: 120px;">Acciones</th>
             </tr>
           </thead>
           <tbody>
             <tr
               v-for="rubro in rubrosFiltrados"
               :key="rubro.id"
-              :class="{ 'fila-seleccionada': rubroSeleccionado?.id === rubro.id }"
-              style="cursor: pointer;"
-              title="Haga clic para seleccionar este rubro y habilitar las acciones de editar o eliminar"
-              @click="seleccionarFila(rubro)"
             >
-              <td class="ps-3 fw-bold">{{ rubro.id }}</td>
+              <td class="ps-3 fw-bold font-monospace">#{{ rubro.id }}</td>
               <td class="fw-semibold" title="Nombre identificador de la categoría">{{ rubro.nombre }}</td>
-              <td class="text-secondary small pe-3">{{ rubro.descripcion }}</td>
+              <td class="text-secondary small">{{ rubro.descripcion }}</td>
+
+              <!-- Columna de Acciones por Fila (igual que en Productos) -->
+              <td class="pe-3 text-end">
+                <div class="btn-group btn-group-sm" role="group" aria-label="Acciones de rubro">
+                  <button
+                    type="button"
+                    class="btn btn-outline-coralon"
+                    title="Editar datos del rubro"
+                    :aria-label="`Editar el rubro ${rubro.nombre}`"
+                    @click="abrirModalEditar(rubro)"
+                  >
+                    ✏️
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-outline-danger"
+                    title="Eliminar el rubro del catálogo"
+                    :aria-label="`Eliminar el rubro ${rubro.nombre}`"
+                    @click="solicitarEliminacion(rubro)"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </td>
             </tr>
             <tr v-if="cargando">
-              <td colspan="3" class="text-center py-5 text-muted">Cargando rubros...</td>
+              <td colspan="4" class="text-center py-5 text-muted">Cargando rubros...</td>
             </tr>
             <tr v-else-if="rubrosFiltrados.length === 0">
-              <td colspan="3" class="text-center py-5 text-muted">
+              <td colspan="4" class="text-center py-5 text-muted">
                 No se encontraron rubros.
               </td>
             </tr>
@@ -232,11 +230,6 @@ async function eliminarSeleccionado() {
   color: #ffffff;
 }
 
-.btn-outline-coralon:disabled {
-  border-color: #d1cfcc;
-  color: #a8a5a0;
-}
-
 .custom-search:focus {
   border-color: #b33e14;
   box-shadow: none;
@@ -254,14 +247,5 @@ async function eliminarSeleccionado() {
   font-weight: 600;
   font-size: 0.88rem;
   letter-spacing: 0.3px;
-}
-
-.fila-seleccionada,
-.fila-seleccionada td {
-  background-color: #fff1eb !important;
-}
-
-.fila-seleccionada {
-  border-left: 4px solid #b33e14;
 }
 </style>
