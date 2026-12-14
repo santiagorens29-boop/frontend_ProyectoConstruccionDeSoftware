@@ -6,6 +6,8 @@ import { crearOrdenCompra } from '../services/comprasService'
 import { mensajeErrorScm } from '../utils/erroresScm'
 import { alerta } from '../utils/alertas'
 import ModalReponerStock from '../components/ModalReponerStock.vue'
+import PaginadoTabla from '../components/PaginadoTabla.vue'
+import { usePaginado } from '../composables/usePaginado'
 
 // Estado reactivo conectado
 const productos = ref<Producto[]>([])
@@ -45,6 +47,8 @@ const productosFiltrados = computed(() => {
     return idCoincide || codigoCoincide || nombreCoincide
   })
 })
+
+const { pagina, visibles: productosVisibles } = usePaginado(productosFiltrados, filtroBusqueda)
 
 function seleccionarProducto(producto: Producto) {
   const prodId = producto.id ?? producto.producto_id
@@ -210,7 +214,7 @@ async function confirmarReposicion(datos: {
           </thead>
           <tbody>
             <tr
-              v-for="producto in productosFiltrados"
+              v-for="producto in productosVisibles"
               :key="producto.id ?? producto.producto_id"
               class="fila-producto"
               :class="{ 'fila-seleccionada': (productoSeleccionado?.id ?? productoSeleccionado?.producto_id) === (producto.id ?? producto.producto_id) }"
@@ -275,6 +279,7 @@ async function confirmarReposicion(datos: {
           </tbody>
         </table>
       </div>
+      <PaginadoTabla v-model:pagina="pagina" :total="productosFiltrados.length" nombre="productos" />
     </div>
 
     <!-- Modal de reposición -->
