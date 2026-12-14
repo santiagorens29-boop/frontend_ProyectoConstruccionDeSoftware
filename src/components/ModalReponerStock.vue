@@ -4,7 +4,8 @@ import type { Producto } from '../types/producto'
 import { obtenerProveedores } from '../services/proveedoresService'
 import type { Proveedor } from '../types/proveedor'
 import { mensajeErrorScm } from '../utils/erroresScm'
-import { CANTIDAD_MAXIMA } from '../utils/validacionesCompras'
+
+const CANTIDAD_MAXIMA_REPOSICION = 99999
 
 const props = defineProps<{
   mostrar: boolean
@@ -99,6 +100,26 @@ function cerrar() {
   emit('cerrar')
 }
 
+function bloquearCantidadNoEntera(evento: InputEvent) {
+  if (evento.data && /\D/.test(evento.data)) evento.preventDefault()
+}
+
+function validarPegadoCantidad(evento: ClipboardEvent) {
+  const texto = evento.clipboardData?.getData('text') ?? ''
+  if (!/^\d+$/.test(texto)) evento.preventDefault()
+}
+
+function actualizarCantidad(evento: Event) {
+  const campo = evento.target as HTMLInputElement
+  const texto = campo.value
+  const nuevaCantidad = Number(texto)
+  if (!/^\d*$/.test(texto) || !Number.isSafeInteger(nuevaCantidad) || nuevaCantidad > CANTIDAD_MAXIMA_REPOSICION) {
+    campo.value = cantidad.value ? String(cantidad.value) : ''
+    return
+  }
+  cantidad.value = nuevaCantidad
+}
+
 function guardar() {
   if (!props.producto) return
 
@@ -107,8 +128,8 @@ function guardar() {
     return
   }
 
-  if (cantidad.value > CANTIDAD_MAXIMA) {
-    errorValidacion.value = `Ingrese una cantidad de hasta ${CANTIDAD_MAXIMA.toLocaleString('es-AR')}.`
+  if (cantidad.value > CANTIDAD_MAXIMA_REPOSICION) {
+    errorValidacion.value = `Ingrese una cantidad de hasta ${CANTIDAD_MAXIMA_REPOSICION.toLocaleString('es-AR')}.`
     return
   }
 
@@ -210,14 +231,18 @@ function guardar() {
                   <div class="input-group">
                     <input
                       id="cantidadReponer"
-                      v-model.number="cantidad"
-                      type="number"
-                      min="1"
-                      :max="CANTIDAD_MAXIMA"
-                      step="1"
+                      :value="cantidad || ''"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="5"
+                      pattern="[0-9]*[1-9][0-9]*"
+                      title="Ingrese una cantidad entera de 1 a 99999."
                       class="form-control"
                       placeholder="Ej: 50"
                       required
+                      @beforeinput="bloquearCantidadNoEntera"
+                      @paste="validarPegadoCantidad"
+                      @input="actualizarCantidad"
                     />
                     <span class="input-group-text bg-white text-muted">un.</span>
                   </div>
@@ -235,16 +260,16 @@ function guardar() {
               </div>
 
               <!-- Resumen Total Orden de Compra -->
-              <div v-if="precioUnitarioProveedor > 0" class="p-3 mb-3 rounded border border-primary-subtle bg-primary bg-opacity-10 d-flex justify-content-between align-items-center">
-                <div>
+              <div v-if="precioUnitarioProveedor > 0" class="p-3 mb-3 rounded border border-primary-subtle bg-primary bg-opacity-10 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div class="text-break" style="min-width: 0;">
                   <div class="small text-muted">Total proyectado de la orden:</div>
-                  <div class="h5 fw-bold text-primary mb-0">
+                  <div class="h5 fw-bold text-primary mb-0 text-break">
                     ${{ totalCalculado.toLocaleString('es-AR', { minimumFractionDigits: 2 }) }}
                   </div>
                 </div>
-                <div class="text-end">
+                <div class="text-end" style="min-width: 0;">
                   <div class="small text-muted">Stock proyectado:</div>
-                  <span class="badge bg-success fs-6">{{ stockFinal }} un.</span>
+                  <span class="badge bg-success fs-6 text-break">{{ stockFinal }} un.</span>
                 </div>
               </div>
 
