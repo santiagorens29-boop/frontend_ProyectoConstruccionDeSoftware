@@ -80,6 +80,7 @@ const productosFiltrados = computed(() => {
 
   const resultado = busqueda
     ? productosActivos.filter((p) =>
+        (p.codigo ?? '').toLowerCase().includes(busqueda) ||
         p.nombre.toLowerCase().includes(busqueda) ||
         p.descripcion.toLowerCase().includes(busqueda) ||
         obtenerNombreRubro(p.rubro_id, p.rubro_nombre).toLowerCase().includes(busqueda)
@@ -207,9 +208,9 @@ async function guardarProducto(datos: any) {
               v-model="filtroBusqueda"
               type="text"
               class="form-control custom-search"
-              placeholder="Buscar por Nombre, Descripción o Rubro..."
-              title="Buscar por código, nombre o descripción"
-              aria-label="Buscar productos por código, nombre o descripción"
+              placeholder="Buscar por código, nombre o rubro..."
+              title="Buscar por código, nombre, descripción o rubro"
+              aria-label="Buscar productos por código, nombre, descripción o rubro"
             />
           </div>
         </div>
@@ -244,7 +245,7 @@ async function guardarProducto(datos: any) {
         <table class="table table-hover align-middle mb-0">
           <thead class="table-dark-custom">
             <tr>
-              <th class="ps-3 py-3" style="width: 60px;">ID</th>
+              <th class="ps-3 py-3 d-none d-sm-table-cell" style="width: 110px;">Código</th>
               <th class="py-3">Producto</th>
               <th class="py-3 d-none d-md-table-cell">Descripción</th>
               <th class="py-3 d-none d-lg-table-cell" title="Filtrar los productos por categoría">Rubro</th>
@@ -258,9 +259,10 @@ async function guardarProducto(datos: any) {
               v-for="producto in productosFiltrados"
               :key="producto.producto_id"
             >
-              <td class="ps-3 fw-bold font-monospace">#{{ producto.producto_id }}</td>
+              <td class="ps-3 fw-bold font-monospace text-nowrap d-none d-sm-table-cell">{{ producto.codigo }}</td>
               <td>
                 <div class="fw-semibold text-dark">{{ producto.nombre }}</div>
+                <div class="d-sm-none small font-monospace text-muted">{{ producto.codigo }}</div>
                 <div class="d-lg-none mt-1">
                   <span class="badge badge-rubro small" title="Filtrar los productos por categoría">{{ obtenerNombreRubro(producto.rubro_id, producto.rubro_nombre) }}</span>
                 </div>
