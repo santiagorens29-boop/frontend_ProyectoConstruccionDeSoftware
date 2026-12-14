@@ -1,9 +1,6 @@
 <script setup lang="ts">
 import { vTextoLimpio } from '../directives/textoLimpio'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import ModalConfirmacion from '../components/ModalConfirmacion.vue'
-import ModalNuevaOrdenCompra from '../components/ModalNuevaOrdenCompra.vue'
-import ModalVerOrdenesCompra from '../components/ModalVerOrdenesCompra.vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { normalizarBusqueda } from '../utils/busqueda'
 import { mensajeErrorApi, erroresFormularioApi } from '../utils/erroresApi'
 import type { ProductoProveedor } from '../services/productosService'
@@ -11,6 +8,9 @@ import { obtenerCatalogoProductosProveedor } from '../services/proveedoresServic
 import { editarOrdenCompra, actualizarEstadoCompra, claseEstadoCompra, buscarEstadoCompra, estadosCompra, normalizarEstadoCompra, crearOrdenCompra, obtenerProveedores, etiquetaEstadoCompra, obtenerEstadosCompra, sincronizarComprasFacturadas, obtenerOrdenesCompra, presentarDetalles, presentarOrden, transicionPermitida, type OrdenCompraAPI } from '../services/comprasService'
 import type { Proveedor } from '../types/proveedor'
 import type { EstadoCompra, FacturaCompra, NuevaOrdenCompra } from '../types/compra'
+
+const ModalNuevaOrdenCompra = defineAsyncComponent(() => import('../components/ModalNuevaOrdenCompra.vue'))
+const ModalVerOrdenesCompra = defineAsyncComponent(() => import('../components/ModalVerOrdenesCompra.vue'))
 
 const ordenesAPI = ref<OrdenCompraAPI[]>([])
 const proveedores = ref<Proveedor[]>([])
@@ -52,14 +52,14 @@ function cancelarEdicionEstado() {
   estadoSeleccionado.value = ''
 }
 function cerrarEstadoAlClickExterior(evento: PointerEvent) {
-  if (editandoEstadoId.value === null || mensajeConfirmacion.value || guardandoEstado.value) return
+  if (editandoEstadoId.value === null || guardandoEstado.value) return
   if (evento.target instanceof Element && evento.target.closest('.estado-dropdown')) return
   cancelarEdicionEstado()
 }
 async function guardarEstadoDesdeLista(id: number) {
   const nuevo = estadoSeleccionado.value
   if (editandoEstadoId.value !== id || !nuevo) return
-  if (await cambiarEstado(id, nuevo, false)) cancelarEdicionEstado()
+  if (await cambiarEstado(id, nuevo)) cancelarEdicionEstado()
 }
 type CampoOrden = 'numero' | 'proveedor' | 'fecha'
 const campoOrden = ref<CampoOrden>('numero')
@@ -71,9 +71,7 @@ function ordenarPor(campo: CampoOrden) {
 const indicadorOrden = (campo: CampoOrden) => campoOrden.value === campo ? (sentidoOrden.value === 'asc' ? '↑' : '↓') : '↕'
 const ariaOrden = (campo: CampoOrden) => campoOrden.value !== campo ? 'none' : sentidoOrden.value === 'asc' ? 'ascending' : 'descending'
 const etiquetaOrden = (campo: CampoOrden, nombre: string) => `Ordenar por ${nombre} ${campoOrden.value === campo && sentidoOrden.value === 'asc' ? 'descendente' : 'ascendente'}`
-const mensajeConfirmacion = ref('')
-let resolverConfirmacion: ((confirmado: boolean) => void) | null = null
-const accionesBloqueadas = computed(() => cargando.value || guardando.value || guardandoEstado.value || cargandoFacturas.value || !!mensajeConfirmacion.value)
+const accionesBloqueadas = computed(() => cargando.value || guardando.value || guardandoEstado.value || cargandoFacturas.value)
 const cabeceras = computed(() => ordenesAPI.value.map(o => presentarOrden(o, estados.value)))
 const detalles = computed(() => ordenesAPI.value.flatMap(presentarDetalles))
 const nombreProveedor = (id: number) => {
@@ -164,25 +162,10 @@ async function cargarFacturas() {
 }
 
 function abrirConsulta(id: number) {
-  if (accionesBloqueadas.value) return
+  if (accionesBloqueadas.value || cabeceras.value.find(orden => orden.ordencompra_id === id)?.estado !== 'contabilizado') return
   ordenConsultaId.value = id
   mostrarConsultaOrdenes.value = true
   void cargarFacturas()
-}
-
-async function abrirEdicion(id: number) {
-  if (accionesBloqueadas.value) return
-  await cargar()
-  if (errorConsulta.value) { errorEstado.value = errorConsulta.value; return }
-  if (cabeceras.value.find(o => o.ordencompra_id === id)?.estado !== 'pendiente') {
-    errorEstado.value = 'Solo se pueden editar órdenes en estado Pendiente.'
-    return
-  }
-  ordenAEditar.value = ordenesAPI.value.find(o => o.ordencompra_id === id) ?? null
-  errorGuardado.value = ''
-  erroresCampos.value = {}
-  mostrarConsultaOrdenes.value = false
-  mostrarNuevaOrden.value = true
 }
 
 async function guardarOrden(datos: NuevaOrdenCompra) {
@@ -215,15 +198,7 @@ async function guardarOrden(datos: NuevaOrdenCompra) {
   finally { guardando.value = false }
 }
 
-function resolverCambioEstado(confirmado: boolean) {
-  const resolver = resolverConfirmacion
-  resolverConfirmacion = null
-  mensajeConfirmacion.value = ''
-  resolver?.(confirmado)
-}
-onBeforeUnmount(() => resolverCambioEstado(false))
-
-async function cambiarEstado(id: number, nuevo: string, pedirConfirmacion = true) {
+async function cambiarEstado(id: number, nuevo: string) {
   const orden = cabeceras.value.find(o => o.ordencompra_id === id)
   if (!orden || accionesBloqueadas.value || !transicionPermitida(orden.estado, nuevo)) return
   let estado = buscarEstadoCompra(estados.value, nuevo)
@@ -242,14 +217,6 @@ async function cambiarEstado(id: number, nuevo: string, pedirConfirmacion = true
     return
   }
   errorEstado.value = ''
-  if (pedirConfirmacion) {
-    mensajeConfirmacion.value = nuevo === 'recibida'
-      ? `¿Confirmás la recepción de la orden #${id}? Se sumarán los productos al stock.`
-      : nuevo === 'devuelto'
-        ? `¿Confirmás devolver la orden #${id}? La entrega se rechazará sin ingresar productos al stock.`
-        : `¿Confirmás cambiar la orden #${id} a ${etiquetaEstadoCompra(estado.nombre.toLowerCase())}?`
-    if (!await new Promise<boolean>(resolve => { resolverConfirmacion = resolve })) return
-  }
   guardandoEstado.value = true
   errorEstado.value = ''
   mensaje.value = ''
@@ -310,9 +277,9 @@ onBeforeUnmount(() => {
       </div>
       <ul class="list-unstyled d-grid gap-3 mb-0">
         <li v-for="orden in ordenesVisibles" :key="orden.ordencompra_id">
-          <div class="orden-tarjeta card shadow-sm p-3 w-100 text-start" :class="{ 'tarjeta-editando': editandoEstadoId === orden.ordencompra_id }" @click="abrirConsulta(orden.ordencompra_id)">
+          <div class="orden-tarjeta card shadow-sm p-3 w-100 text-start" :class="{ 'tarjeta-editando': editandoEstadoId === orden.ordencompra_id }">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 w-100 mb-2">
-              <button type="button" class="btn p-0 fw-bold text-start" :disabled="accionesBloqueadas" :aria-label="`Ver orden #${orden.ordencompra_id} de ${nombreProveedor(orden.proveedor_id)}`" @click.stop="abrirConsulta(orden.ordencompra_id)">Orden #{{ orden.ordencompra_id }}</button>
+              <span class="fw-bold">Orden #{{ orden.ordencompra_id }}</span>
               <div class="estado-dropdown" @click.stop>
                 <button v-if="opcionesEstado(orden.estado).length" type="button" class="btn p-0 border-0 boton-estado" :disabled="accionesBloqueadas" :aria-expanded="editandoEstadoId === orden.ordencompra_id" :aria-label="`Cambiar estado de la orden #${orden.ordencompra_id}. Estado actual: ${etiquetaEstadoCompra(orden.estado)}`" @click="editandoEstadoId === orden.ordencompra_id ? cancelarEdicionEstado() : editarEstado(orden.ordencompra_id)">
                   <span class="badge" :class="editandoEstadoId === orden.ordencompra_id ? 'bg-secondary' : claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
@@ -338,8 +305,8 @@ onBeforeUnmount(() => {
               <span v-for="detalle in detalles.filter(d => d.ordencompra_id === orden.ordencompra_id)" :key="detalle.ordencompradetalle_id" class="d-block small text-break">{{ nombreProducto(detalle.producto_id) }} × {{ detalle.cantidad }}</span>
             </span>
             <span class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top pt-2 mt-3 w-100">
-              <button type="button" class="btn p-0 small text-coralon" :disabled="accionesBloqueadas" @click.stop="abrirConsulta(orden.ordencompra_id)">Ver detalle →</button>
-              <span class="fw-bold text-break">Total: {{ moneda(orden.total) }}</span>
+              <button v-if="orden.estado === 'contabilizado'" type="button" class="btn p-0 small text-coralon" :disabled="accionesBloqueadas" @click.stop="abrirConsulta(orden.ordencompra_id)">Ver Factura</button>
+              <span class="fw-bold text-break ms-auto">Total: {{ moneda(orden.total) }}</span>
             </span>
           </div>
         </li>
@@ -350,13 +317,14 @@ onBeforeUnmount(() => {
     <div class="card border-0 shadow-sm d-none d-lg-block" :aria-busy="cargando"><div class="table-responsive tabla-con-menu">
       <table class="table table-striped table-hover tabla-listado align-middle mb-0">
         <colgroup>
-          <col style="width: 11%" />
-          <col style="width: 17%" />
-          <col style="width: 14%" />
-          <col style="width: 25%" />
-          <col style="width: 12%" />
+          <col style="width: 10%" />
+          <col style="width: 16%" />
+          <col style="width: 13%" />
+          <col style="width: 22%" />
           <col style="width: 11%" />
           <col style="width: 10%" />
+          <col style="width: 10%" />
+          <col style="width: 8%" />
         </colgroup>
         <thead class="table-dark-custom"><tr>
           <th scope="col" :aria-sort="ariaOrden('numero')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('numero', 'número de orden')" @click="ordenarPor('numero')"><span class="titulo-columna">N° Orden<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('numero') }}</span></span></button></th>
@@ -364,11 +332,11 @@ onBeforeUnmount(() => {
           <th scope="col">CUIT</th>
           <th>Productos y cantidades</th>
           <th scope="col" :aria-sort="ariaOrden('fecha')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('fecha', 'fecha')" @click="ordenarPor('fecha')"><span class="titulo-columna">Fecha<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('fecha') }}</span></span></button></th>
-          <th>Estado</th><th class="text-end">Total</th>
+          <th>Estado</th><th class="text-end">Total</th><th scope="col">Ver Factura</th>
         </tr></thead>
         <tbody>
-          <tr v-for="orden in ordenesVisibles" :key="orden.ordencompra_id" class="orden-seleccionable" @click="abrirConsulta(orden.ordencompra_id)">
-            <td><button class="btn p-0 text-reset text-decoration-none" :disabled="accionesBloqueadas" @click.stop="abrirConsulta(orden.ordencompra_id)">#{{ orden.ordencompra_id }}</button></td>
+          <tr v-for="orden in ordenesVisibles" :key="orden.ordencompra_id">
+            <td>#{{ orden.ordencompra_id }}</td>
             <td>{{ nombreProveedor(orden.proveedor_id) }}</td>
             <td class="text-nowrap"><span class="badge badge-cuit font-monospace">{{ cuitProveedor(orden.proveedor_id) }}</span></td>
             <td><div v-for="detalle in detalles.filter(d => d.ordencompra_id === orden.ordencompra_id)" :key="detalle.ordencompradetalle_id">{{ nombreProducto(detalle.producto_id) }} × {{ detalle.cantidad }}</div></td>
@@ -392,9 +360,19 @@ onBeforeUnmount(() => {
               </div>
             </td>
             <td class="text-end text-nowrap">{{ moneda(orden.total) }}</td>
+            <td @click.stop>
+              <button v-if="orden.estado === 'contabilizado'" type="button" class="btn btn-outline-coralon boton-ver-factura" :disabled="accionesBloqueadas" :aria-label="`Ver factura de la orden #${orden.ordencompra_id}`" title="Ver factura" @click="abrirConsulta(orden.ordencompra_id)">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M13 2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5" />
+                  <path d="M13 2v5h5v5M7 10h6M7 13h4" />
+                  <circle cx="16" cy="16" r="3" />
+                  <path d="m18.3 18.3 2.2 2.2" />
+                </svg>
+              </button>
+            </td>
           </tr>
-          <tr v-if="cargando"><td colspan="7" class="text-center p-4">Cargando órdenes…</td></tr>
-          <tr v-else-if="!errorConsulta && !ordenesFiltradas.length"><td colspan="7" class="text-center p-4 text-muted">{{ filtroBusqueda || filtroEstado ? 'No hay órdenes que coincidan con los filtros.' : 'No hay órdenes registradas.' }}</td></tr>
+          <tr v-if="cargando"><td colspan="8" class="text-center p-4">Cargando órdenes…</td></tr>
+          <tr v-else-if="!errorConsulta && !ordenesFiltradas.length"><td colspan="8" class="text-center p-4 text-muted">{{ filtroBusqueda || filtroEstado ? 'No hay órdenes que coincidan con los filtros.' : 'No hay órdenes registradas.' }}</td></tr>
         </tbody>
       </table>
     </div></div>
@@ -402,9 +380,8 @@ onBeforeUnmount(() => {
       <span class="text-muted small" role="status">Mostrando {{ ordenesVisibles.length }} de {{ ordenesFiltradas.length }} órdenes</span>
       <button v-if="hayMasOrdenes" type="button" class="btn btn-outline-coralon" :disabled="accionesBloqueadas" @click="cargarMas">Cargar más</button>
     </div>
-    <ModalNuevaOrdenCompra :orden-a-editar="ordenAEditar" :mostrar="mostrarNuevaOrden" :guardando="guardando" :error="errorGuardado" :errores-campos="erroresCampos" @limpiar-error="campo => { delete erroresCampos[campo] }" :proveedores="proveedores" :productos="productos" @cerrar="mostrarNuevaOrden = false" @guardar="guardarOrden" />
-    <ModalVerOrdenesCompra @editar="abrirEdicion" :mostrar="mostrarConsultaOrdenes" :orden-inicial-id="ordenConsultaId" :ordenes="cabeceras" :detalles="detalles" :proveedores="proveedores" :productos="productos" :estados="estados" :facturas="facturas" :cargando-facturas="cargandoFacturas" :error-facturas="errorFacturas" :actualizando="accionesBloqueadas" :error="errorEstado" :mensaje="mensaje" @cerrar="mostrarConsultaOrdenes = false" @cambiar-estado="cambiarEstado" @reintentar-facturas="cargarFacturas" />
-    <ModalConfirmacion v-if="mensajeConfirmacion" :mensaje="mensajeConfirmacion" @resolver="resolverCambioEstado" />
+    <ModalNuevaOrdenCompra v-if="mostrarNuevaOrden" :orden-a-editar="ordenAEditar" :mostrar="mostrarNuevaOrden" :guardando="guardando" :error="errorGuardado" :errores-campos="erroresCampos" @limpiar-error="campo => { delete erroresCampos[campo] }" :proveedores="proveedores" :productos="productos" @cerrar="mostrarNuevaOrden = false" @guardar="guardarOrden" />
+    <ModalVerOrdenesCompra v-if="mostrarConsultaOrdenes" :mostrar="mostrarConsultaOrdenes" :orden-inicial-id="ordenConsultaId" :facturas="facturas" :cargando-facturas="cargandoFacturas" :error-facturas="errorFacturas" @cerrar="mostrarConsultaOrdenes = false" @reintentar-facturas="cargarFacturas" />
   </div>
 </template>
 <style scoped>
@@ -416,8 +393,9 @@ onBeforeUnmount(() => {
 }
 .tabla-listado th,
 .tabla-listado td { overflow-wrap: anywhere; text-align: center; }
-.tabla-listado th:last-child,
-.tabla-listado td:last-child { text-align: right; }
+.tabla-listado th:nth-child(7),
+.tabla-listado td:nth-child(7) { text-align: right; }
+.boton-ver-factura { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; }
 
 .badge-cuit {
   background-color: #332d2a;
@@ -425,7 +403,6 @@ onBeforeUnmount(() => {
   font-weight: 500;
   padding: 0.4em 0.6em;
 }
-.orden-seleccionable { cursor: pointer; }
 .tabla-con-menu { overflow: visible; }
 .estado-dropdown { position: relative; display: inline-block; }
 .boton-estado { display: inline-flex; align-items: center; gap: 0.25rem; }
@@ -442,9 +419,6 @@ onBeforeUnmount(() => {
 }
 .orden-tarjeta { border: 1px solid #e4dfdc; color: inherit; font: inherit; }
 .tarjeta-editando { z-index: 2; }
-.orden-tarjeta:hover:not(:disabled) { border-color: #b33e14; background-color: #fff8f4; }
-.orden-tarjeta:focus-visible { outline: 2px solid #b33e14; outline-offset: 3px; }
-.orden-tarjeta:disabled { opacity: 0.65; }
 
 .text-coralon { color: #b33e14; }
 .ordenar-columna {
