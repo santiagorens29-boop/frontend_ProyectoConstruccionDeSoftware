@@ -36,11 +36,21 @@ const filtroBusqueda = ref('')
 const filtroEstado = ref('')
 const editandoEstadoId = ref<number | null>(null)
 const estadoSeleccionado = ref('')
+const cambiosEstadosHabilitados = ref(false)
+function alternarCambiosEstados() {
+  cancelarEdicionEstado()
+  cambiosEstadosHabilitados.value = !cambiosEstadosHabilitados.value
+}
+function seleccionarEstado(id: number, estado: string) {
+  if (accionesBloqueadas.value || !cambiosEstadosHabilitados.value) return
+  editarEstado(id)
+  estadoSeleccionado.value = estado
+}
 function opcionesEstado(actual: string) {
   return estadosCompra.filter(estado => transicionPermitida(actual, estado))
 }
 function editarEstado(id: number) {
-  if (accionesBloqueadas.value) return
+  if (accionesBloqueadas.value || !cambiosEstadosHabilitados.value) return
   const orden = cabeceras.value.find(item => item.ordencompra_id === id)
   if (!orden || !opcionesEstado(orden.estado).length) return
   editandoEstadoId.value = id
@@ -265,9 +275,10 @@ onBeforeUnmount(() => {
     <div v-if="errorConsulta" class="alert alert-danger" role="alert">{{ errorConsulta }} <button class="btn btn-sm btn-outline-danger" :disabled="accionesBloqueadas" @click="cargar">Reintentar</button></div>
     <div v-if="errorFacturas" class="alert alert-warning" role="alert">{{ errorFacturas }} <button class="btn btn-sm btn-outline-secondary" :disabled="accionesBloqueadas" @click="cargarFacturas">Reintentar</button></div>
     <div v-if="errorEstado" class="alert alert-danger" role="alert">{{ errorEstado }}</div>
-    <div class="card border-0 shadow-sm p-3 mb-4"><div class="row g-3">
-      <div class="col-md-6"><label for="buscar-orden" class="form-label">Buscar orden</label><input maxlength="150" v-texto-limpio id="buscar-orden" v-model="filtroBusqueda" type="search" class="form-control" placeholder="Número, proveedor o fecha" /></div>
-      <div class="col-md-6"><label for="estado-orden" class="form-label">Estado</label><select id="estado-orden" v-model="filtroEstado" class="form-select"><option value="">Todos los estados</option><option v-for="estado in estados" :key="estado.estadoordencompra_id" :value="normalizarEstadoCompra(estado.nombre)">{{ etiquetaEstadoCompra(estado.nombre.toLowerCase()) }}</option></select></div>
+    <div class="card border-0 shadow-sm p-3 mb-4"><div class="row g-3 align-items-end">
+      <div class="col-md-6 col-lg-4"><label for="buscar-orden" class="form-label">Buscar orden</label><input maxlength="150" v-texto-limpio id="buscar-orden" v-model="filtroBusqueda" type="search" class="form-control" placeholder="Número, proveedor o fecha" /></div>
+      <div class="col-md-6 col-lg-4"><label for="estado-orden" class="form-label">Estado</label><select id="estado-orden" v-model="filtroEstado" class="form-select"><option value="">Todos los estados</option><option v-for="estado in estados" :key="estado.estadoordencompra_id" :value="normalizarEstadoCompra(estado.nombre)">{{ etiquetaEstadoCompra(estado.nombre.toLowerCase()) }}</option></select></div>
+      <div class="col-12 col-lg-4"><button type="button" class="btn w-100" :class="cambiosEstadosHabilitados ? 'btn-outline-coralon' : 'btn-coralon'" :aria-pressed="cambiosEstadosHabilitados" :disabled="accionesBloqueadas" @click="alternarCambiosEstados">{{ cambiosEstadosHabilitados ? 'Deshabilitar cambios de estados' : 'Habilitar cambios de estados' }}</button></div>
     </div></div>
     <section class="d-lg-none" aria-label="Órdenes de compra" :aria-busy="cargando">
       <div class="row g-2 mb-3">
@@ -290,16 +301,12 @@ onBeforeUnmount(() => {
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 w-100 mb-2">
               <span class="fw-bold">Orden #{{ orden.ordencompra_id }}</span>
               <div class="estado-dropdown" @click.stop>
-                <button v-if="opcionesEstado(orden.estado).length" type="button" class="btn p-0 border-0 boton-estado" :disabled="accionesBloqueadas" :aria-expanded="editandoEstadoId === orden.ordencompra_id" :aria-label="`Cambiar estado de la orden #${orden.ordencompra_id}. Estado actual: ${etiquetaEstadoCompra(orden.estado)}`" @click="editandoEstadoId === orden.ordencompra_id ? cancelarEdicionEstado() : editarEstado(orden.ordencompra_id)">
-                  <span class="badge" :class="editandoEstadoId === orden.ordencompra_id ? 'bg-secondary' : claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
-                  <span class="flecha-estado" aria-hidden="true">▾</span>
-                </button>
-                <span v-else class="badge" :class="claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
-                <div v-if="editandoEstadoId === orden.ordencompra_id" class="editor-estado dropdown-menu show" @keydown.esc="cancelarEdicionEstado">
-                  <button v-for="opcion in opcionesEstado(orden.estado)" :key="opcion" type="button" class="dropdown-item opcion-estado" :aria-pressed="estadoSeleccionado === opcion" :disabled="accionesBloqueadas" @click="estadoSeleccionado = opcion">
+                <span class="badge" :class="claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
+                <div v-if="cambiosEstadosHabilitados && opcionesEstado(orden.estado).length" class="editor-estado" @keydown.esc="cancelarEdicionEstado">
+                  <button v-for="opcion in opcionesEstado(orden.estado)" :key="opcion" type="button" class="btn btn-sm btn-outline-secondary opcion-estado" :aria-pressed="editandoEstadoId === orden.ordencompra_id && estadoSeleccionado === opcion" :disabled="accionesBloqueadas" @click="seleccionarEstado(orden.ordencompra_id, opcion)">
                     <span class="estado-color" :class="claseEstadoCompra(opcion)" aria-hidden="true"></span>{{ etiquetaEstadoCompra(opcion) }}
                   </button>
-                  <div v-if="estadoSeleccionado" class="acciones-estado d-flex gap-1">
+                  <div v-if="editandoEstadoId === orden.ordencompra_id && estadoSeleccionado" class="acciones-estado d-flex gap-1">
                     <button type="button" class="btn btn-sm btn-coralon" :disabled="accionesBloqueadas" @click="guardarEstadoDesdeLista(orden.ordencompra_id)">Guardar</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="accionesBloqueadas" @click="cancelarEdicionEstado">Cancelar</button>
                   </div>
@@ -356,16 +363,12 @@ onBeforeUnmount(() => {
             <td>{{ fechaVisible(orden.fecha) }}</td>
             <td @click.stop>
               <div class="estado-dropdown">
-                <button v-if="opcionesEstado(orden.estado).length" type="button" class="btn p-0 border-0 boton-estado" :disabled="accionesBloqueadas" :aria-expanded="editandoEstadoId === orden.ordencompra_id" :aria-label="`Cambiar estado de la orden #${orden.ordencompra_id}. Estado actual: ${etiquetaEstadoCompra(orden.estado)}`" @click="editandoEstadoId === orden.ordencompra_id ? cancelarEdicionEstado() : editarEstado(orden.ordencompra_id)">
-                  <span class="badge" :class="editandoEstadoId === orden.ordencompra_id ? 'bg-secondary' : claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
-                  <span class="flecha-estado" aria-hidden="true">▾</span>
-                </button>
-                <span v-else class="badge" :class="claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
-                <div v-if="editandoEstadoId === orden.ordencompra_id" class="editor-estado dropdown-menu show" @keydown.esc="cancelarEdicionEstado">
-                  <button v-for="opcion in opcionesEstado(orden.estado)" :key="opcion" type="button" class="dropdown-item opcion-estado" :aria-pressed="estadoSeleccionado === opcion" :disabled="accionesBloqueadas" @click="estadoSeleccionado = opcion">
+                <span class="badge" :class="claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
+                <div v-if="cambiosEstadosHabilitados && opcionesEstado(orden.estado).length" class="editor-estado" @keydown.esc="cancelarEdicionEstado">
+                  <button v-for="opcion in opcionesEstado(orden.estado)" :key="opcion" type="button" class="btn btn-sm btn-outline-secondary opcion-estado" :aria-pressed="editandoEstadoId === orden.ordencompra_id && estadoSeleccionado === opcion" :disabled="accionesBloqueadas" @click="seleccionarEstado(orden.ordencompra_id, opcion)">
                     <span class="estado-color" :class="claseEstadoCompra(opcion)" aria-hidden="true"></span>{{ etiquetaEstadoCompra(opcion) }}
                   </button>
-                  <div v-if="estadoSeleccionado" class="acciones-estado d-flex gap-1">
+                  <div v-if="editandoEstadoId === orden.ordencompra_id && estadoSeleccionado" class="acciones-estado d-flex gap-1">
                     <button type="button" class="btn btn-sm btn-coralon" :disabled="accionesBloqueadas" @click="guardarEstadoDesdeLista(orden.ordencompra_id)">Guardar</button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="accionesBloqueadas" @click="cancelarEdicionEstado">Cancelar</button>
                   </div>
@@ -417,34 +420,13 @@ onBeforeUnmount(() => {
   padding: 0.4em 0.6em;
 }
 .tabla-con-menu { overflow: visible; }
-.estado-dropdown { position: relative; display: inline-block; }
-.boton-estado { display: inline-flex; align-items: center; gap: 0.25rem; }
-.flecha-estado { color: #6c757d; font-size: 0.9rem; line-height: 1; }
-.boton-estado[aria-expanded="true"] .flecha-estado { transform: rotate(180deg); }
-.tabla-listado .estado-dropdown { display: block; width: 100%; }
-.tabla-listado .boton-estado {
-  position: relative;
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  padding-inline: 0.85rem !important;
-}
-.tabla-listado .flecha-estado {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-}
-.tabla-listado .boton-estado[aria-expanded="true"] .flecha-estado { transform: translateY(-50%) rotate(180deg); }
-.editor-estado { top: calc(100% + 0.25rem); left: 50%; transform: translateX(-50%); min-width: 9.5rem; width: max-content; max-width: 12rem; padding: 0.25rem 0; z-index: 1050; text-align: left; }
+.estado-dropdown { position: relative; }
+.editor-estado { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.35rem; margin-top: 0.5rem; }
 .opcion-estado { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.65rem; font-size: 0.82rem; }
 .opcion-estado[aria-pressed="true"] { background: #e9ecef; font-weight: 600; }
 .estado-color { display: inline-block; flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; }
-.acciones-estado { padding: 0.35rem 0.5rem 0.1rem; border-top: 1px solid #dee2e6; }
+.acciones-estado { width: 100%; justify-content: center; padding: 0.35rem 0.5rem 0.1rem; border-top: 1px solid #dee2e6; }
 .acciones-estado .btn { font-size: 0.75rem; }
-@media (max-width: 991.98px) {
-  .editor-estado { left: auto; right: 0; transform: none; }
-}
 .orden-tarjeta { border: 1px solid #e4dfdc; color: inherit; font: inherit; }
 .tarjeta-editando { z-index: 2; }
 
