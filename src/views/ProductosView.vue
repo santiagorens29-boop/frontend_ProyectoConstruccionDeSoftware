@@ -14,6 +14,8 @@ import { leerErrorScm, mensajeErrorScm } from '../utils/erroresScm'
 import { alerta } from '../utils/alertas'
 import ModalProducto from '../components/ModalProducto.vue'
 import ModalMovimientos from '../components/ModalMovimientos.vue'
+import PaginadoTabla from '../components/PaginadoTabla.vue'
+import { usePaginado } from '../composables/usePaginado'
 
 const listaProductos = ref<Producto[]>([])
 const listaRubros = ref<Rubro[]>([])
@@ -92,6 +94,8 @@ const productosFiltrados = computed(() => {
   )
 })
 
+const { pagina, visibles: productosVisibles, irAlRegistro } = usePaginado(productosFiltrados, filtroBusqueda)
+
 function abrirModalCrear() {
   productoParaEditar.value = null
   erroresCampo.value = {}
@@ -162,6 +166,7 @@ async function guardarProducto(datos: any) {
     } else {
       const nuevoProd = await crearProducto(datos)
       listaProductos.value.unshift(nuevoProd)
+      irAlRegistro(p => p.producto_id === nuevoProd.producto_id)
       ocultarModal()
       alerta.exito('Producto creado', 'Producto creado correctamente.')
     }
@@ -256,7 +261,7 @@ async function guardarProducto(datos: any) {
           </thead>
           <tbody>
             <tr
-              v-for="producto in productosFiltrados"
+              v-for="producto in productosVisibles"
               :key="producto.producto_id"
             >
               <td class="ps-3 fw-bold font-monospace text-nowrap d-none d-sm-table-cell">{{ producto.codigo }}</td>
@@ -328,6 +333,7 @@ async function guardarProducto(datos: any) {
           </tbody>
         </table>
       </div>
+      <PaginadoTabla v-model:pagina="pagina" :total="productosFiltrados.length" nombre="productos" />
     </div>
 
     <!-- Modal Editar / Crear Producto -->

@@ -9,6 +9,8 @@ import {
 } from '../services/rubrosService'
 import { mensajeErrorScm } from '../utils/erroresScm'
 import ModalRubro from '../components/ModalRubro.vue'
+import PaginadoTabla from '../components/PaginadoTabla.vue'
+import { usePaginado } from '../composables/usePaginado'
 import { alerta } from '../utils/alertas'
 
 const listaRubros = ref<RubroAPI[]>([])
@@ -28,6 +30,8 @@ const rubrosFiltrados = computed(() => {
     r.descripcion.toLowerCase().includes(busqueda)
   )
 })
+
+const { pagina, visibles: rubrosVisibles, irAlRegistro } = usePaginado(rubrosFiltrados, filtroBusqueda)
 
 async function cargarRubros() {
   cargando.value = true
@@ -69,8 +73,9 @@ async function guardarRubro(datos: NuevoRubro) {
       if (index !== -1) listaRubros.value[index] = actualizado
       alerta.exito('Rubro actualizado', 'El rubro se actualizó correctamente.')
     } else {
-      await crearRubro(datos)
+      const creado = await crearRubro(datos)
       await cargarRubros()
+      irAlRegistro((r) => r.id === creado.id)
       alerta.exito('Rubro creado', 'El rubro se creó correctamente.')
     }
     cerrarModal()
@@ -150,7 +155,7 @@ async function solicitarEliminacion(rubro: RubroAPI) {
           </thead>
           <tbody>
             <tr
-              v-for="rubro in rubrosFiltrados"
+              v-for="rubro in rubrosVisibles"
               :key="rubro.id"
             >
               <td class="ps-3 fw-bold font-monospace">#{{ rubro.id }}</td>
@@ -192,6 +197,7 @@ async function solicitarEliminacion(rubro: RubroAPI) {
           </tbody>
         </table>
       </div>
+      <PaginadoTabla v-model:pagina="pagina" :total="rubrosFiltrados.length" nombre="rubros" />
     </div>
 
     <ModalRubro
