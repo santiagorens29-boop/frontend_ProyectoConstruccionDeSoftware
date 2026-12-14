@@ -20,6 +20,14 @@ const filtroBusqueda = ref('')
 const mostrarModal = ref(false)
 const proveedorParaEditar = ref<Proveedor | null>(null)
 const nombreProducto = (id: number) => productos.value.find(p => p.id === id)?.nombre ?? `Producto #${id}`
+const productosExpandidos = ref<Set<number>>(new Set())
+const productosVisibles = (proveedor: Proveedor) => productosExpandidos.value.has(proveedor.proveedor_id) ? proveedor.productos : proveedor.productos.slice(0, 5)
+function alternarProductos(id: number) {
+  const siguientes = new Set(productosExpandidos.value)
+  if (siguientes.has(id)) siguientes.delete(id)
+  else siguientes.add(id)
+  productosExpandidos.value = siguientes
+}
 type CampoOrden = 'proveedor_id' | 'nombre' | 'apellido' | 'productos' | 'email' | 'direccion'
 const campoOrden = ref<CampoOrden>('proveedor_id')
 const sentidoOrden = ref<'asc' | 'desc'>('desc')
@@ -207,8 +215,8 @@ onMounted(cargarProveedores)
       </div>
       <ul class="list-unstyled d-grid gap-3 mb-0">
         <li v-for="proveedor in proveedoresFiltrados" :key="proveedor.proveedor_id">
-          <button type="button" class="proveedor-tarjeta card shadow-sm p-3 w-100 text-start"
-            :disabled="cargando || guardando || !relacionMultipleDisponible" @click="abrirModalEditar(proveedor)">
+          <div class="proveedor-tarjeta card shadow-sm p-3 w-100 text-start"
+            :class="{ 'tarjeta-inhabilitada': cargando || guardando || !relacionMultipleDisponible }" @click="abrirModalEditar(proveedor)">
             <span class="d-flex flex-wrap justify-content-between align-items-center gap-2 w-100 mb-2">
               <span class="small text-muted">ID: {{ proveedor.proveedor_id }}</span>
               <span class="badge badge-cuit font-monospace">CUIT: {{ proveedor.cuit }}</span>
@@ -217,16 +225,17 @@ onMounted(cargarProveedores)
             <span v-if="proveedor.apellido" class="text-break">{{ proveedor.apellido }}</span>
             <span class="d-block border-top pt-2 mt-3 w-100">
               <span class="small text-muted d-block mb-1">Productos suministrados</span>
-              <span v-for="id in proveedor.productos" :key="id" class="d-block small text-break">#{{ id }} — {{ nombreProducto(id) }}</span>
+              <span v-for="id in productosVisibles(proveedor)" :key="id" class="d-block small text-break">#{{ id }} — {{ nombreProducto(id) }}</span>
               <span v-if="!proveedor.productos.length" class="small text-muted">Sin productos asociados</span>
+              <button v-if="proveedor.productos.length > 5" type="button" class="btn btn-link boton-mas-productos" :aria-expanded="productosExpandidos.has(proveedor.proveedor_id)" :aria-label="productosExpandidos.has(proveedor.proveedor_id) ? 'Mostrar menos productos' : 'Mostrar todos los productos'" @click.stop="alternarProductos(proveedor.proveedor_id)">{{ productosExpandidos.has(proveedor.proveedor_id) ? 'Mostrar menos' : 'Mostrar más' }}</button>
             </span>
             <span class="d-block border-top pt-2 mt-3 w-100 small">
               <span class="d-block text-break"><span class="text-muted">Teléfono:</span> {{ proveedor.telefono || 'Sin teléfono' }}</span>
               <span class="d-block text-break mt-1"><span class="text-muted">Email:</span> {{ proveedor.email || 'Sin email' }}</span>
               <span class="d-block text-break mt-1"><span class="text-muted">Dirección:</span> {{ proveedor.direccion || 'Sin dirección' }}</span>
             </span>
-            <span class="indicacion-seleccion small fw-semibold mt-3">Tocá para editar</span>
-          </button>
+            <button type="button" class="btn btn-link indicacion-seleccion small fw-semibold mt-3 p-0 text-start align-self-start" :disabled="cargando || guardando || !relacionMultipleDisponible" @click.stop="abrirModalEditar(proveedor)">Tocá para editar</button>
+          </div>
         </li>
       </ul>
       <p v-if="cargando" class="text-center py-4 text-muted" role="status">Cargando proveedores…</p>
@@ -240,10 +249,10 @@ onMounted(cargarProveedores)
           <colgroup>
             <col style="width: 7%" />
             <col style="width: 15%" />
-            <col style="width: 14%" />
+            <col style="width: 13%" />
             <col style="width: 12%" />
-            <col style="width: 19%" />
-            <col style="width: 10%" />
+            <col style="width: 17%" />
+            <col style="width: 13%" />
             <col style="width: 13%" />
             <col style="width: 10%" />
           </colgroup>
@@ -271,11 +280,12 @@ onMounted(cargarProveedores)
               <td>{{ proveedor.apellido }}</td>
               <td><span class="badge badge-cuit font-monospace">{{ proveedor.cuit }}</span></td>
               <td>
-                <span v-for="id in proveedor.productos" :key="id" class="badge me-1 mb-1 bg-secondary-subtle text-dark border border-secondary-subtle px-2 py-1">
+                <span v-for="id in productosVisibles(proveedor)" :key="id" class="badge me-1 mb-1 bg-secondary-subtle text-dark border border-secondary-subtle px-2 py-1">
                   #{{ id }} - {{ nombreProducto(id) }}
                 </span>
+                <button v-if="proveedor.productos.length > 5" type="button" class="btn btn-link boton-mas-productos" :aria-expanded="productosExpandidos.has(proveedor.proveedor_id)" :aria-label="productosExpandidos.has(proveedor.proveedor_id) ? 'Mostrar menos productos' : 'Mostrar todos los productos'" @click.stop="alternarProductos(proveedor.proveedor_id)">{{ productosExpandidos.has(proveedor.proveedor_id) ? 'Mostrar menos' : 'Mostrar más' }}</button>
               </td>
-              <td>{{ proveedor.telefono }}</td>
+              <td><span class="telefono-completo">{{ proveedor.telefono }}</span></td>
               <td>{{ proveedor.email }}</td>
               <td class="text-secondary">{{ proveedor.direccion }}</td>
             </tr>
@@ -314,11 +324,14 @@ onMounted(cargarProveedores)
 .tabla-listado th,
 .tabla-listado td { overflow-wrap: anywhere; text-align: center; }
 .tabla-listado td .badge { white-space: normal; text-align: center; }
+.telefono-completo { display: block; max-width: 100%; font-size: 0.875rem; white-space: normal; overflow-wrap: anywhere; }
+.boton-mas-productos { display: block; margin-inline: auto; padding: 0 0.35rem; color: #b33e14; font-size: 0.9rem; line-height: 1.2; text-decoration: none; }
+.boton-mas-productos:hover { color: #8f2e0b; text-decoration: underline; }
+.proveedor-tarjeta .boton-mas-productos { margin-left: 0; }
 
-.proveedor-tarjeta { border: 1px solid #e4dfdc; color: inherit; font: inherit; }
-.proveedor-tarjeta:hover:not(:disabled) { border-color: #b33e14; background-color: #fff8f4; }
-.proveedor-tarjeta:focus-visible { outline: 2px solid #b33e14; outline-offset: 3px; }
-.proveedor-tarjeta:disabled { opacity: 0.65; }
+.proveedor-tarjeta { border: 1px solid #e4dfdc; color: inherit; font: inherit; cursor: pointer; }
+.proveedor-tarjeta:hover:not(.tarjeta-inhabilitada) { border-color: #b33e14; background-color: #fff8f4; }
+.proveedor-tarjeta.tarjeta-inhabilitada { opacity: 0.65; cursor: default; }
 .indicacion-seleccion { color: #b33e14; }
 
 .ordenar-columna {

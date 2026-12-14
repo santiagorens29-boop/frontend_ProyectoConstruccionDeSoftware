@@ -73,7 +73,16 @@ const ariaOrden = (campo: CampoOrden) => campoOrden.value !== campo ? 'none' : s
 const etiquetaOrden = (campo: CampoOrden, nombre: string) => `Ordenar por ${nombre} ${campoOrden.value === campo && sentidoOrden.value === 'asc' ? 'descendente' : 'ascendente'}`
 const accionesBloqueadas = computed(() => cargando.value || guardando.value || guardandoEstado.value || cargandoFacturas.value)
 const cabeceras = computed(() => ordenesAPI.value.map(o => presentarOrden(o, estados.value)))
-const detalles = computed(() => ordenesAPI.value.flatMap(presentarDetalles))
+const detallesPorOrden = computed(() => new Map(ordenesAPI.value.map(orden => [orden.ordencompra_id, presentarDetalles(orden)] as const)))
+const productosExpandidos = ref<Set<number>>(new Set())
+const detallesOrden = (id: number) => detallesPorOrden.value.get(id) ?? []
+const detallesVisibles = (id: number) => productosExpandidos.value.has(id) ? detallesOrden(id) : detallesOrden(id).slice(0, 5)
+function alternarProductos(id: number) {
+  const siguientes = new Set(productosExpandidos.value)
+  if (siguientes.has(id)) siguientes.delete(id)
+  else siguientes.add(id)
+  productosExpandidos.value = siguientes
+}
 const nombreProveedor = (id: number) => {
   const proveedor = proveedores.value.find(p => p.proveedor_id === id)
   return proveedor ? `${proveedor.nombre} ${proveedor.apellido}` : `Proveedor #${id}`
@@ -302,7 +311,8 @@ onBeforeUnmount(() => {
             <span class="small text-muted mt-1">Fecha: {{ fechaVisible(orden.fecha) }}</span>
             <span class="d-block border-top pt-2 mt-3 w-100">
               <span class="small text-muted d-block mb-1">Productos y cantidades</span>
-              <span v-for="detalle in detalles.filter(d => d.ordencompra_id === orden.ordencompra_id)" :key="detalle.ordencompradetalle_id" class="d-block small text-break">{{ nombreProducto(detalle.producto_id) }} × {{ detalle.cantidad }}</span>
+              <span v-for="detalle in detallesVisibles(orden.ordencompra_id)" :key="detalle.ordencompradetalle_id" class="d-block small text-break">{{ nombreProducto(detalle.producto_id) }} × {{ detalle.cantidad }}</span>
+              <button v-if="detallesOrden(orden.ordencompra_id).length > 5" type="button" class="btn btn-link boton-mas-productos" :aria-expanded="productosExpandidos.has(orden.ordencompra_id)" :aria-label="productosExpandidos.has(orden.ordencompra_id) ? 'Mostrar menos productos' : 'Mostrar todos los productos'" @click="alternarProductos(orden.ordencompra_id)">{{ productosExpandidos.has(orden.ordencompra_id) ? 'Mostrar menos' : 'Mostrar más' }}</button>
             </span>
             <span class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top pt-2 mt-3 w-100">
               <button v-if="orden.estado === 'contabilizado'" type="button" class="btn p-0 small text-coralon" :disabled="accionesBloqueadas" @click.stop="abrirConsulta(orden.ordencompra_id)">Ver Factura</button>
@@ -318,11 +328,11 @@ onBeforeUnmount(() => {
       <table class="table table-striped table-hover tabla-listado align-middle mb-0">
         <colgroup>
           <col style="width: 10%" />
-          <col style="width: 16%" />
+          <col style="width: 15%" />
           <col style="width: 13%" />
-          <col style="width: 22%" />
+          <col style="width: 20%" />
           <col style="width: 11%" />
-          <col style="width: 10%" />
+          <col style="width: 13%" />
           <col style="width: 10%" />
           <col style="width: 8%" />
         </colgroup>
@@ -332,14 +342,17 @@ onBeforeUnmount(() => {
           <th scope="col">CUIT</th>
           <th>Productos y cantidades</th>
           <th scope="col" :aria-sort="ariaOrden('fecha')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('fecha', 'fecha')" @click="ordenarPor('fecha')"><span class="titulo-columna">Fecha<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('fecha') }}</span></span></button></th>
-          <th>Estado</th><th class="text-end">Total</th><th scope="col">Ver Factura</th>
+          <th>Estado</th><th>Total</th><th scope="col">Ver Factura</th>
         </tr></thead>
         <tbody>
           <tr v-for="orden in ordenesVisibles" :key="orden.ordencompra_id">
             <td>#{{ orden.ordencompra_id }}</td>
             <td>{{ nombreProveedor(orden.proveedor_id) }}</td>
             <td class="text-nowrap"><span class="badge badge-cuit font-monospace">{{ cuitProveedor(orden.proveedor_id) }}</span></td>
-            <td><div v-for="detalle in detalles.filter(d => d.ordencompra_id === orden.ordencompra_id)" :key="detalle.ordencompradetalle_id">{{ nombreProducto(detalle.producto_id) }} × {{ detalle.cantidad }}</div></td>
+            <td>
+              <div v-for="detalle in detallesVisibles(orden.ordencompra_id)" :key="detalle.ordencompradetalle_id">{{ nombreProducto(detalle.producto_id) }} × {{ detalle.cantidad }}</div>
+              <button v-if="detallesOrden(orden.ordencompra_id).length > 5" type="button" class="btn btn-link boton-mas-productos" :aria-expanded="productosExpandidos.has(orden.ordencompra_id)" :aria-label="productosExpandidos.has(orden.ordencompra_id) ? 'Mostrar menos productos' : 'Mostrar todos los productos'" @click="alternarProductos(orden.ordencompra_id)">{{ productosExpandidos.has(orden.ordencompra_id) ? 'Mostrar menos' : 'Mostrar más' }}</button>
+            </td>
             <td>{{ fechaVisible(orden.fecha) }}</td>
             <td @click.stop>
               <div class="estado-dropdown">
@@ -359,7 +372,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </td>
-            <td class="text-end text-nowrap">{{ moneda(orden.total) }}</td>
+            <td>{{ moneda(orden.total) }}</td>
             <td @click.stop>
               <button v-if="orden.estado === 'contabilizado'" type="button" class="btn btn-outline-coralon boton-ver-factura" :disabled="accionesBloqueadas" :aria-label="`Ver factura de la orden #${orden.ordencompra_id}`" title="Ver factura" @click="abrirConsulta(orden.ordencompra_id)">
                 <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -393,8 +406,8 @@ onBeforeUnmount(() => {
 }
 .tabla-listado th,
 .tabla-listado td { overflow-wrap: anywhere; text-align: center; }
-.tabla-listado th:nth-child(7),
-.tabla-listado td:nth-child(7) { text-align: right; }
+.boton-mas-productos { padding: 0 0.35rem; color: #b33e14; font-size: 1rem; line-height: 1.2; text-decoration: none; }
+.boton-mas-productos:hover { color: #8f2e0b; text-decoration: underline; }
 .boton-ver-factura { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0; }
 
 .badge-cuit {
@@ -408,6 +421,21 @@ onBeforeUnmount(() => {
 .boton-estado { display: inline-flex; align-items: center; gap: 0.25rem; }
 .flecha-estado { color: #6c757d; font-size: 0.9rem; line-height: 1; }
 .boton-estado[aria-expanded="true"] .flecha-estado { transform: rotate(180deg); }
+.tabla-listado .estado-dropdown { display: block; width: 100%; }
+.tabla-listado .boton-estado {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  padding-inline: 0.85rem !important;
+}
+.tabla-listado .flecha-estado {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.tabla-listado .boton-estado[aria-expanded="true"] .flecha-estado { transform: translateY(-50%) rotate(180deg); }
 .editor-estado { top: calc(100% + 0.25rem); left: 50%; transform: translateX(-50%); min-width: 9.5rem; width: max-content; max-width: 12rem; padding: 0.25rem 0; z-index: 1050; text-align: left; }
 .opcion-estado { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.65rem; font-size: 0.82rem; }
 .opcion-estado[aria-pressed="true"] { background: #e9ecef; font-weight: 600; }
