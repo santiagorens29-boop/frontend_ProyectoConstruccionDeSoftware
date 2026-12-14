@@ -8,7 +8,7 @@ import { normalizarBusqueda } from '../utils/busqueda'
 import { mensajeErrorApi, erroresFormularioApi } from '../utils/erroresApi'
 import type { ProductoProveedor } from '../services/productosService'
 import { obtenerCatalogoProductosProveedor } from '../services/proveedoresService'
-import { editarOrdenCompra, actualizarEstadoCompra, claseEstadoCompra, buscarEstadoCompra, normalizarEstadoCompra, crearOrdenCompra, obtenerProveedores, etiquetaEstadoCompra, obtenerEstadosCompra, sincronizarComprasFacturadas, obtenerOrdenesCompra, presentarDetalles, presentarOrden, transicionPermitida, type OrdenCompraAPI } from '../services/comprasService'
+import { editarOrdenCompra, actualizarEstadoCompra, claseEstadoCompra, buscarEstadoCompra, estadosCompra, normalizarEstadoCompra, crearOrdenCompra, obtenerProveedores, etiquetaEstadoCompra, obtenerEstadosCompra, sincronizarComprasFacturadas, obtenerOrdenesCompra, presentarDetalles, presentarOrden, transicionPermitida, type OrdenCompraAPI } from '../services/comprasService'
 import type { Proveedor } from '../types/proveedor'
 import type { EstadoCompra, FacturaCompra, NuevaOrdenCompra } from '../types/compra'
 
@@ -34,6 +34,33 @@ const mostrarConsultaOrdenes = ref(false)
 const ordenConsultaId = ref<number | null>(null)
 const filtroBusqueda = ref('')
 const filtroEstado = ref('')
+const editandoEstadoId = ref<number | null>(null)
+const estadoSeleccionado = ref('')
+function opcionesEstado(actual: string) {
+  return estadosCompra.filter(estado => transicionPermitida(actual, estado))
+}
+function editarEstado(id: number) {
+  if (accionesBloqueadas.value) return
+  const orden = cabeceras.value.find(item => item.ordencompra_id === id)
+  if (!orden || !opcionesEstado(orden.estado).length) return
+  editandoEstadoId.value = id
+  estadoSeleccionado.value = ''
+  errorEstado.value = ''
+}
+function cancelarEdicionEstado() {
+  editandoEstadoId.value = null
+  estadoSeleccionado.value = ''
+}
+function cerrarEstadoAlClickExterior(evento: PointerEvent) {
+  if (editandoEstadoId.value === null || mensajeConfirmacion.value || guardandoEstado.value) return
+  if (evento.target instanceof Element && evento.target.closest('.estado-dropdown')) return
+  cancelarEdicionEstado()
+}
+async function guardarEstadoDesdeLista(id: number) {
+  const nuevo = estadoSeleccionado.value
+  if (editandoEstadoId.value !== id || !nuevo) return
+  if (await cambiarEstado(id, nuevo, false)) cancelarEdicionEstado()
+}
 type CampoOrden = 'numero' | 'proveedor' | 'fecha'
 const campoOrden = ref<CampoOrden>('numero')
 const sentidoOrden = ref<'asc' | 'desc'>('desc')
@@ -196,7 +223,7 @@ function resolverCambioEstado(confirmado: boolean) {
 }
 onBeforeUnmount(() => resolverCambioEstado(false))
 
-async function cambiarEstado(id: number, nuevo: string) {
+async function cambiarEstado(id: number, nuevo: string, pedirConfirmacion = true) {
   const orden = cabeceras.value.find(o => o.ordencompra_id === id)
   if (!orden || accionesBloqueadas.value || !transicionPermitida(orden.estado, nuevo)) return
   let estado = buscarEstadoCompra(estados.value, nuevo)
@@ -215,12 +242,14 @@ async function cambiarEstado(id: number, nuevo: string) {
     return
   }
   errorEstado.value = ''
-  mensajeConfirmacion.value = nuevo === 'recibida'
-    ? `¿Confirmás la recepción de la orden #${id}? Se sumarán los productos al stock.`
-    : nuevo === 'devuelto'
-      ? `¿Confirmás devolver la orden #${id}? La entrega se rechazará sin ingresar productos al stock.`
-      : `¿Confirmás cambiar la orden #${id} a ${etiquetaEstadoCompra(estado.nombre.toLowerCase())}?`
-  if (!await new Promise<boolean>(resolve => { resolverConfirmacion = resolve })) return
+  if (pedirConfirmacion) {
+    mensajeConfirmacion.value = nuevo === 'recibida'
+      ? `¿Confirmás la recepción de la orden #${id}? Se sumarán los productos al stock.`
+      : nuevo === 'devuelto'
+        ? `¿Confirmás devolver la orden #${id}? La entrega se rechazará sin ingresar productos al stock.`
+        : `¿Confirmás cambiar la orden #${id} a ${etiquetaEstadoCompra(estado.nombre.toLowerCase())}?`
+    if (!await new Promise<boolean>(resolve => { resolverConfirmacion = resolve })) return
+  }
   guardandoEstado.value = true
   errorEstado.value = ''
   mensaje.value = ''
@@ -229,6 +258,7 @@ async function cambiarEstado(id: number, nuevo: string) {
     const indice = ordenesAPI.value.findIndex(o => o.ordencompra_id === id)
     if (indice !== -1) ordenesAPI.value[indice] = actualizada
     mensaje.value = `Orden #${id}: ${estado.nombre}.`
+    return true
   } catch (error) { errorEstado.value = (error instanceof Error && !('isAxiosError' in error) ? error.message : mensajeErrorApi(error)) }
   finally { guardandoEstado.value = false }
 }
@@ -238,8 +268,12 @@ function actualizarAlVolver() {
 onMounted(() => {
   void cargar()
   window.addEventListener('focus', actualizarAlVolver)
+  document.addEventListener('pointerdown', cerrarEstadoAlClickExterior)
 })
-onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
+onBeforeUnmount(() => {
+  window.removeEventListener('focus', actualizarAlVolver)
+  document.removeEventListener('pointerdown', cerrarEstadoAlClickExterior)
+})
 </script>
 
 <template>
@@ -276,11 +310,26 @@ onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
       </div>
       <ul class="list-unstyled d-grid gap-3 mb-0">
         <li v-for="orden in ordenesVisibles" :key="orden.ordencompra_id">
-          <button type="button" class="orden-tarjeta card shadow-sm p-3 w-100 text-start" :disabled="accionesBloqueadas" :aria-label="`Ver orden #${orden.ordencompra_id} de ${nombreProveedor(orden.proveedor_id)}`" @click="abrirConsulta(orden.ordencompra_id)">
-            <span class="d-flex flex-wrap justify-content-between align-items-center gap-2 w-100 mb-2">
-              <span class="fw-bold">Orden #{{ orden.ordencompra_id }} </span>
-              <span class="badge" :class="claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
-            </span>
+          <div class="orden-tarjeta card shadow-sm p-3 w-100 text-start" :class="{ 'tarjeta-editando': editandoEstadoId === orden.ordencompra_id }" @click="abrirConsulta(orden.ordencompra_id)">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 w-100 mb-2">
+              <button type="button" class="btn p-0 fw-bold text-start" :disabled="accionesBloqueadas" :aria-label="`Ver orden #${orden.ordencompra_id} de ${nombreProveedor(orden.proveedor_id)}`" @click.stop="abrirConsulta(orden.ordencompra_id)">Orden #{{ orden.ordencompra_id }}</button>
+              <div class="estado-dropdown" @click.stop>
+                <button v-if="opcionesEstado(orden.estado).length" type="button" class="btn p-0 border-0 boton-estado" :disabled="accionesBloqueadas" :aria-expanded="editandoEstadoId === orden.ordencompra_id" :aria-label="`Cambiar estado de la orden #${orden.ordencompra_id}. Estado actual: ${etiquetaEstadoCompra(orden.estado)}`" @click="editandoEstadoId === orden.ordencompra_id ? cancelarEdicionEstado() : editarEstado(orden.ordencompra_id)">
+                  <span class="badge" :class="editandoEstadoId === orden.ordencompra_id ? 'bg-secondary' : claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
+                  <span class="flecha-estado" aria-hidden="true">▾</span>
+                </button>
+                <span v-else class="badge" :class="claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
+                <div v-if="editandoEstadoId === orden.ordencompra_id" class="editor-estado dropdown-menu show" @keydown.esc="cancelarEdicionEstado">
+                  <button v-for="opcion in opcionesEstado(orden.estado)" :key="opcion" type="button" class="dropdown-item opcion-estado" :aria-pressed="estadoSeleccionado === opcion" :disabled="accionesBloqueadas" @click="estadoSeleccionado = opcion">
+                    <span class="estado-color" :class="claseEstadoCompra(opcion)" aria-hidden="true"></span>{{ etiquetaEstadoCompra(opcion) }}
+                  </button>
+                  <div v-if="estadoSeleccionado" class="acciones-estado d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-coralon" :disabled="accionesBloqueadas" @click="guardarEstadoDesdeLista(orden.ordencompra_id)">Guardar</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="accionesBloqueadas" @click="cancelarEdicionEstado">Cancelar</button>
+                  </div>
+                </div>
+              </div>
+            </div>
             <span class="fw-semibold text-break">{{ nombreProveedor(orden.proveedor_id) }}</span>
             <span class="badge badge-cuit font-monospace align-self-start mt-1">CUIT: {{ cuitProveedor(orden.proveedor_id) }}</span>
             <span class="small text-muted mt-1">Fecha: {{ fechaVisible(orden.fecha) }}</span>
@@ -289,23 +338,32 @@ onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
               <span v-for="detalle in detalles.filter(d => d.ordencompra_id === orden.ordencompra_id)" :key="detalle.ordencompradetalle_id" class="d-block small text-break">{{ nombreProducto(detalle.producto_id) }} × {{ detalle.cantidad }}</span>
             </span>
             <span class="d-flex flex-wrap justify-content-between align-items-center gap-2 border-top pt-2 mt-3 w-100">
-              <span class="small text-coralon">Ver detalle →</span>
+              <button type="button" class="btn p-0 small text-coralon" :disabled="accionesBloqueadas" @click.stop="abrirConsulta(orden.ordencompra_id)">Ver detalle →</button>
               <span class="fw-bold text-break">Total: {{ moneda(orden.total) }}</span>
             </span>
-          </button>
+          </div>
         </li>
       </ul>
       <p v-if="cargando" class="text-center p-4 mb-0" role="status">Cargando órdenes…</p>
       <p v-else-if="!errorConsulta && !ordenesFiltradas.length" class="text-center p-4 text-muted mb-0">{{ filtroBusqueda || filtroEstado ? 'No hay órdenes que coincidan con los filtros.' : 'No hay órdenes registradas.' }}</p>
     </section>
-    <div class="card border-0 shadow-sm overflow-hidden d-none d-lg-block" :aria-busy="cargando"><div class="table-responsive">
+    <div class="card border-0 shadow-sm d-none d-lg-block" :aria-busy="cargando"><div class="table-responsive tabla-con-menu">
       <table class="table table-striped table-hover tabla-listado align-middle mb-0">
+        <colgroup>
+          <col style="width: 11%" />
+          <col style="width: 17%" />
+          <col style="width: 14%" />
+          <col style="width: 25%" />
+          <col style="width: 12%" />
+          <col style="width: 11%" />
+          <col style="width: 10%" />
+        </colgroup>
         <thead class="table-dark-custom"><tr>
-          <th scope="col" :aria-sort="ariaOrden('numero')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('numero', 'número de orden')" @click="ordenarPor('numero')">N° Orden <span aria-hidden="true">{{ indicadorOrden('numero') }}</span></button></th>
-          <th scope="col" :aria-sort="ariaOrden('proveedor')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('proveedor', 'proveedor')" @click="ordenarPor('proveedor')">Proveedor <span aria-hidden="true">{{ indicadorOrden('proveedor') }}</span></button></th>
+          <th scope="col" :aria-sort="ariaOrden('numero')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('numero', 'número de orden')" @click="ordenarPor('numero')"><span class="titulo-columna">N° Orden<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('numero') }}</span></span></button></th>
+          <th scope="col" :aria-sort="ariaOrden('proveedor')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('proveedor', 'proveedor')" @click="ordenarPor('proveedor')"><span class="titulo-columna">Proveedor<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('proveedor') }}</span></span></button></th>
           <th scope="col">CUIT</th>
           <th>Productos y cantidades</th>
-          <th scope="col" :aria-sort="ariaOrden('fecha')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('fecha', 'fecha')" @click="ordenarPor('fecha')">Fecha <span aria-hidden="true">{{ indicadorOrden('fecha') }}</span></button></th>
+          <th scope="col" :aria-sort="ariaOrden('fecha')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('fecha', 'fecha')" @click="ordenarPor('fecha')"><span class="titulo-columna">Fecha<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('fecha') }}</span></span></button></th>
           <th>Estado</th><th class="text-end">Total</th>
         </tr></thead>
         <tbody>
@@ -314,7 +372,26 @@ onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
             <td>{{ nombreProveedor(orden.proveedor_id) }}</td>
             <td class="text-nowrap"><span class="badge badge-cuit font-monospace">{{ cuitProveedor(orden.proveedor_id) }}</span></td>
             <td><div v-for="detalle in detalles.filter(d => d.ordencompra_id === orden.ordencompra_id)" :key="detalle.ordencompradetalle_id">{{ nombreProducto(detalle.producto_id) }} × {{ detalle.cantidad }}</div></td>
-            <td>{{ fechaVisible(orden.fecha) }}</td><td><span class="badge" :class="claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span></td><td class="text-end text-nowrap">{{ moneda(orden.total) }}</td>
+            <td>{{ fechaVisible(orden.fecha) }}</td>
+            <td @click.stop>
+              <div class="estado-dropdown">
+                <button v-if="opcionesEstado(orden.estado).length" type="button" class="btn p-0 border-0 boton-estado" :disabled="accionesBloqueadas" :aria-expanded="editandoEstadoId === orden.ordencompra_id" :aria-label="`Cambiar estado de la orden #${orden.ordencompra_id}. Estado actual: ${etiquetaEstadoCompra(orden.estado)}`" @click="editandoEstadoId === orden.ordencompra_id ? cancelarEdicionEstado() : editarEstado(orden.ordencompra_id)">
+                  <span class="badge" :class="editandoEstadoId === orden.ordencompra_id ? 'bg-secondary' : claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
+                  <span class="flecha-estado" aria-hidden="true">▾</span>
+                </button>
+                <span v-else class="badge" :class="claseEstadoCompra(orden.estado)">{{ etiquetaEstadoCompra(orden.estado) }}</span>
+                <div v-if="editandoEstadoId === orden.ordencompra_id" class="editor-estado dropdown-menu show" @keydown.esc="cancelarEdicionEstado">
+                  <button v-for="opcion in opcionesEstado(orden.estado)" :key="opcion" type="button" class="dropdown-item opcion-estado" :aria-pressed="estadoSeleccionado === opcion" :disabled="accionesBloqueadas" @click="estadoSeleccionado = opcion">
+                    <span class="estado-color" :class="claseEstadoCompra(opcion)" aria-hidden="true"></span>{{ etiquetaEstadoCompra(opcion) }}
+                  </button>
+                  <div v-if="estadoSeleccionado" class="acciones-estado d-flex gap-1">
+                    <button type="button" class="btn btn-sm btn-coralon" :disabled="accionesBloqueadas" @click="guardarEstadoDesdeLista(orden.ordencompra_id)">Guardar</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="accionesBloqueadas" @click="cancelarEdicionEstado">Cancelar</button>
+                  </div>
+                </div>
+              </div>
+            </td>
+            <td class="text-end text-nowrap">{{ moneda(orden.total) }}</td>
           </tr>
           <tr v-if="cargando"><td colspan="7" class="text-center p-4">Cargando órdenes…</td></tr>
           <tr v-else-if="!errorConsulta && !ordenesFiltradas.length"><td colspan="7" class="text-center p-4 text-muted">{{ filtroBusqueda || filtroEstado ? 'No hay órdenes que coincidan con los filtros.' : 'No hay órdenes registradas.' }}</td></tr>
@@ -334,7 +411,13 @@ onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
 .tabla-listado {
   --bs-table-bg: #ffffff;
   --bs-table-striped-bg: #f2f2f2;
+  table-layout: fixed;
+  width: 100%;
 }
+.tabla-listado th,
+.tabla-listado td { overflow-wrap: anywhere; text-align: center; }
+.tabla-listado th:last-child,
+.tabla-listado td:last-child { text-align: right; }
 
 .badge-cuit {
   background-color: #332d2a;
@@ -343,23 +426,56 @@ onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
   padding: 0.4em 0.6em;
 }
 .orden-seleccionable { cursor: pointer; }
+.tabla-con-menu { overflow: visible; }
+.estado-dropdown { position: relative; display: inline-block; }
+.boton-estado { display: inline-flex; align-items: center; gap: 0.25rem; }
+.flecha-estado { color: #6c757d; font-size: 0.9rem; line-height: 1; }
+.boton-estado[aria-expanded="true"] .flecha-estado { transform: rotate(180deg); }
+.editor-estado { top: calc(100% + 0.25rem); left: 50%; transform: translateX(-50%); min-width: 9.5rem; width: max-content; max-width: 12rem; padding: 0.25rem 0; z-index: 1050; text-align: left; }
+.opcion-estado { display: flex; align-items: center; gap: 0.5rem; padding: 0.25rem 0.65rem; font-size: 0.82rem; }
+.opcion-estado[aria-pressed="true"] { background: #e9ecef; font-weight: 600; }
+.estado-color { display: inline-block; flex: none; width: 0.55rem; height: 0.55rem; border-radius: 50%; }
+.acciones-estado { padding: 0.35rem 0.5rem 0.1rem; border-top: 1px solid #dee2e6; }
+.acciones-estado .btn { font-size: 0.75rem; }
+@media (max-width: 991.98px) {
+  .editor-estado { left: auto; right: 0; transform: none; }
+}
 .orden-tarjeta { border: 1px solid #e4dfdc; color: inherit; font: inherit; }
+.tarjeta-editando { z-index: 2; }
 .orden-tarjeta:hover:not(:disabled) { border-color: #b33e14; background-color: #fff8f4; }
 .orden-tarjeta:focus-visible { outline: 2px solid #b33e14; outline-offset: 3px; }
 .orden-tarjeta:disabled { opacity: 0.65; }
 
 .text-coralon { color: #b33e14; }
 .ordenar-columna {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: center;
+  width: 100%;
   padding: 0.25rem 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
-  white-space: nowrap;
+  text-align: center;
   cursor: pointer;
+}
+.titulo-columna {
+  display: block;
+  position: relative;
+  width: 100%;
+  padding: 0 1.25rem;
+}
+.indicador-orden {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .tabla-listado th,
+  .tabla-listado td { padding-inline: 0.35rem; }
+  .titulo-columna { padding-inline: 0.75rem; }
 }
 .ordenar-columna:hover { color: #ffb38f; }
 .ordenar-columna:focus-visible { outline: 2px solid #ffb38f; outline-offset: 3px; }
@@ -372,6 +488,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', actualizarAlVolver))
 .table-dark-custom th {
   background-color: #231f1d;
   color: #ffffff;
+  vertical-align: middle;
   font-size: 0.88rem;
   font-weight: 600;
   letter-spacing: 0.3px;

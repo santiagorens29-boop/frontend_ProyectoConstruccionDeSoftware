@@ -26,6 +26,8 @@ const formulario = ref<NuevoProveedor>(formularioVacio())
 const preciosCompra = ref<Record<number, number | string | null>>({})
 const productosNoDisponibles = computed(() => formulario.value.productos.filter(id => !props.productos.some(p => p.id === id)))
 const busquedaProducto = ref('')
+const busquedaAsignados = ref('')
+const filtroAsignados = computed(() => busquedaAsignados.value.trim().toLowerCase())
 const paso = ref<1 | 2>(1)
 const camposDatos = ['nombre', 'apellido', 'cuit', 'email', 'telefono', 'direccion']
 const erroresLocales = ref<Record<string, string>>({})
@@ -37,11 +39,53 @@ function limpiarError(evento: Event) {
   delete erroresLocales.value[campo]
   emit('limpiar-error', campo)
 }
+type CampoOrdenProducto = 'codigo' | 'nombre' | 'rubro'
+type TablaProductos = 'asignados' | 'disponibles'
+const columnasProductos: { campo: CampoOrdenProducto; etiqueta: string }[] = [
+  { campo: 'codigo', etiqueta: 'Código' },
+  { campo: 'nombre', etiqueta: 'Producto' },
+  { campo: 'rubro', etiqueta: 'Rubro' }
+]
+const ordenProductos = ref<Record<TablaProductos, { campo: CampoOrdenProducto; ascendente: boolean }>>({
+  asignados: { campo: 'nombre', ascendente: true },
+  disponibles: { campo: 'nombre', ascendente: true }
+})
+function ordenarPor(tabla: TablaProductos, campo: CampoOrdenProducto) {
+  const orden = ordenProductos.value[tabla]
+  orden.ascendente = orden.campo === campo ? !orden.ascendente : true
+  orden.campo = campo
+}
+function ariaOrden(tabla: TablaProductos, campo: CampoOrdenProducto) {
+  const orden = ordenProductos.value[tabla]
+  return orden.campo !== campo ? 'none' : orden.ascendente ? 'ascending' : 'descending'
+}
+function ordenarProductos(productos: ProductoProveedor[], tabla: TablaProductos) {
+  const orden = ordenProductos.value[tabla]
+  return [...productos].sort((a, b) => {
+    const comparacion = String(a[orden.campo] ?? '').localeCompare(String(b[orden.campo] ?? ''), 'es-AR', { sensitivity: 'base', numeric: true })
+    return orden.ascendente ? comparacion : -comparacion
+  })
+}
+
 const productosSeleccionados = computed(() => props.productos.filter(p => formulario.value.productos.includes(p.id)))
-const productosSinElegir = computed(() => productosFiltrados.value.filter(p => !formulario.value.productos.includes(p.id)))
+function coincideProducto(producto: ProductoProveedor, busqueda: string) {
+  return [producto.nombre, producto.codigo || 'Sin código', producto.rubro || 'Sin rubro']
+    .some(campo => String(campo).toLowerCase().includes(busqueda))
+}
+const asignadosVisibles = computed(() => ordenarProductos(productosSeleccionados.value.filter(p => coincideProducto(p, filtroAsignados.value)), 'asignados'))
+const noDisponiblesVisibles = computed(() => filtroAsignados.value ? [] : productosNoDisponibles.value)
+const productosSinElegir = computed(() => ordenarProductos(productosFiltrados.value.filter(p => !formulario.value.productos.includes(p.id)), 'disponibles'))
+function precioPendiente(id: number) {
+  const precio = preciosCompra.value[id]
+  return precio == null || String(precio).trim() === '' || !importeValido(Number(precio))
+}
+
 function cambiarSeleccion(id: number, agregar: boolean) {
   if (props.guardando) return
-  if (agregar && !formulario.value.productos.includes(id)) formulario.value.productos.push(id)
+  if (agregar && !formulario.value.productos.includes(id)) {
+    preciosCompra.value[id] = ''
+    formulario.value.productos.push(id)
+  }
   else if (!agregar) formulario.value.productos = formulario.value.productos.filter(productoId => productoId !== id)
   for (const campo of ['productos', 'precio.' + id]) {
     delete erroresLocales.value[campo]
@@ -50,7 +94,7 @@ function cambiarSeleccion(id: number, agregar: boolean) {
 }
 const productosFiltrados = computed(() => {
   const busqueda = busquedaProducto.value.toLowerCase().trim()
-  return props.productos.filter(p => `${p.nombre} ${p.codigo} ${p.id}`.toLowerCase().includes(busqueda))
+  return props.productos.filter(p => coincideProducto(p, busqueda))
 })
 
 watch(() => [props.mostrar, props.proveedorAEditar] as const, ([mostrar, proveedor]) => {
@@ -62,6 +106,7 @@ watch(() => [props.mostrar, props.proveedorAEditar] as const, ([mostrar, proveed
   } : formularioVacio()
   preciosCompra.value = { ...proveedor?.preciosCompra }
   busquedaProducto.value = ''
+  busquedaAsignados.value = ''
   paso.value = 1
   erroresLocales.value = {}
 }, { immediate: true })
@@ -103,12 +148,12 @@ function guardarProveedor() {
   const datos = normalizarProveedor(formulario.value)
   erroresLocales.value = validarCamposProveedor(datos, props.productos.map(p => p.id))
   for (const id of datos.productos) {
-    const precio = preciosCompra.value[id]
-    if (precio == null || String(precio).trim() === '' || !importeValido(Number(precio))) {
-      erroresLocales.value['precio.' + id] = 'Ingresá un precio de compra válido entre $0 y $9.999.999.999,99, con hasta dos decimales.'
+    if (precioPendiente(id)) {
+      erroresLocales.value['precio.' + id] = 'Ingresá un precio de compra válido tiene que ser mayor a 1'
     }
   }
   if (Object.keys(erroresLocales.value).length) {
+    if (Object.keys(erroresLocales.value).some(campo => campo.startsWith('precio.'))) busquedaAsignados.value = ''
     paso.value = camposDatos.some(campo => erroresLocales.value[campo]) ? 1 : 2
     if (paso.value === 2 && erroresLocales.value.productos) {
       nextTick(() => avisoProductos.value?.focus())
@@ -254,24 +299,36 @@ function guardarProveedor() {
                     </div>
 
                     <p class="small text-muted" role="status">{{ formulario.productos.length }} producto(s) seleccionado(s). Seleccioná al menos uno.</p>
+                    <label for="buscar-productos-asignados" class="form-label small">Buscar productos asignados por rubro, código o nombre</label>
+                    <input id="buscar-productos-asignados" v-model="busquedaAsignados" v-texto-limpio maxlength="150" type="search" class="form-control mb-2" @keydown.enter.prevent />
                     <div class="table-responsive border rounded mb-4">
                       <table class="table tabla-productos align-middle mb-0">
                         <caption class="caption-top px-3 fw-semibold text-dark">Productos seleccionados</caption>
-                        <thead class="table-light"><tr><th scope="col">Código</th><th scope="col">Producto</th><th scope="col">Rubro</th></tr></thead>
+                        <thead class="table-light">
+                          <tr>
+                            <th v-for="columna in columnasProductos" :key="columna.campo" scope="col" :aria-sort="ariaOrden('asignados', columna.campo)">
+                              <button type="button" class="ordenar-columna" @click="ordenarPor('asignados', columna.campo)" :aria-label="'Ordenar por ' + columna.etiqueta + (ariaOrden('asignados', columna.campo) === 'ascending' ? ' descendente' : ' ascendente')">
+                                {{ columna.etiqueta }}
+                                <span aria-hidden="true">{{ ariaOrden('asignados', columna.campo) === 'none' ? '↕' : ariaOrden('asignados', columna.campo) === 'ascending' ? '↑' : '↓' }}</span>
+                              </button>
+                            </th>
+                          </tr>
+                        </thead>
                         <tbody>
-                          <template v-for="(producto, indice) in productosSeleccionados" :key="producto.id">
-                          <tr :class="{ 'producto-gris': indice % 2 === 0 }">
+                          <template v-for="(producto, indice) in asignadosVisibles" :key="producto.id">
+                          <tr :class="{ 'producto-gris': indice % 2 === 0, 'precio-pendiente': precioPendiente(producto.id) }">
                             <td>{{ producto.codigo || 'Sin código' }}</td><td>{{ producto.nombre }}</td><td><span class="rubro-truncado" :title="String(producto.rubro || 'Sin rubro')">{{ producto.rubro || 'Sin rubro' }}</span></td>
                             </tr>
-                          <tr :class="{ 'producto-gris': indice % 2 === 0 }">
+                          <tr :class="{ 'producto-gris': indice % 2 === 0, 'precio-pendiente': precioPendiente(producto.id) }">
                             <td colspan="3"><div class="acciones-producto"><div class="precio-producto">
                               <label :for="'proveedor-precio-' + producto.id" class="form-label small">Precio de compra ($)</label>
+                              <small v-if="precioPendiente(producto.id)" class="d-block mb-1 text-dark">Ingresá un precio de compra válido.</small>
                           <input :id="`proveedor-precio-${producto.id}`" :data-campo-error="'precio.' + producto.id" :class="{ 'is-invalid': errores['precio.' + producto.id] }" :aria-invalid="!!errores['precio.' + producto.id]" :aria-describedby="'error-precio-' + producto.id" v-model="preciosCompra[producto.id]" type="number" min="0" max="9999999999.99" step="0.01" required class="form-control" /><p v-if="errores['precio.' + producto.id]" :id="'error-precio-' + producto.id" class="invalid-feedback d-block mb-0" role="alert">{{ errores['precio.' + producto.id] }}</p>
                             </div>
                             <button type="button" class="btn btn-outline-danger boton-producto" title="Quitar producto" :aria-label="'Quitar ' + producto.nombre" @click="cambiarSeleccion(producto.id, false)">Quitar</button></div></td>
                           </tr>
                           </template>
-                          <template v-for="id in productosNoDisponibles" :key="id">
+                          <template v-for="id in noDisponiblesVisibles" :key="id">
                           <tr class="table-warning">
                             <td>—</td><td colspan="2">Producto no disponible en el catálogo actual.</td>
                           </tr><tr class="table-warning">
@@ -279,15 +336,25 @@ function guardarProveedor() {
                           </tr>
                           </template>
                           <tr v-if="!formulario.productos.length"><td colspan="3" class="text-muted text-center py-3">Todavía no seleccionaste productos.</td></tr>
+                          <tr v-else-if="!asignadosVisibles.length && !noDisponiblesVisibles.length"><td colspan="3" class="text-muted text-center py-3">No se encontraron productos asignados para esa búsqueda.</td></tr>
                         </tbody>
                       </table>
                     </div>
-                    <label for="buscar-producto-proveedor" class="form-label small">Buscar productos sin elegir por nombre, código o ID</label>
+                    <label for="buscar-producto-proveedor" class="form-label small">Buscar productos sin elegir por rubro, código o nombre</label>
                     <input maxlength="150" v-texto-limpio id="buscar-producto-proveedor" v-model="busquedaProducto" type="search" class="form-control mb-2" @keydown.enter.prevent />
                     <div class="table-responsive border rounded">
                       <table class="table tabla-productos align-middle mb-0">
                         <caption class="caption-top px-3 fw-semibold text-dark">Productos sin elegir</caption>
-                        <thead class="table-light"><tr><th scope="col">Código</th><th scope="col">Producto</th><th scope="col">Rubro</th></tr></thead>
+                        <thead class="table-light">
+                          <tr>
+                            <th v-for="columna in columnasProductos" :key="columna.campo" scope="col" :aria-sort="ariaOrden('disponibles', columna.campo)">
+                              <button type="button" class="ordenar-columna" @click="ordenarPor('disponibles', columna.campo)" :aria-label="'Ordenar por ' + columna.etiqueta + (ariaOrden('disponibles', columna.campo) === 'ascending' ? ' descendente' : ' ascendente')">
+                                {{ columna.etiqueta }}
+                                <span aria-hidden="true">{{ ariaOrden('disponibles', columna.campo) === 'none' ? '↕' : ariaOrden('disponibles', columna.campo) === 'ascending' ? '↑' : '↓' }}</span>
+                              </button>
+                            </th>
+                          </tr>
+                        </thead>
                         <tbody>
                           <template v-for="(producto, indice) in productosSinElegir" :key="producto.id">
                           <tr :class="{ 'producto-gris': indice % 2 === 0 }">
@@ -335,7 +402,21 @@ function guardarProveedor() {
 </template>
 
 <style scoped>
+.ordenar-columna {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.ordenar-columna:focus-visible { outline: 2px solid #b33e14; outline-offset: 2px; }
+
 .tabla-productos .producto-gris { --bs-table-bg: #f2f2f2; }
+.tabla-productos .precio-pendiente { --bs-table-bg: #fff3cd; }
 .acciones-producto { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.5rem; }
 .precio-producto { flex: 1 1 120px; min-width: 0; max-width: 240px; }
 .boton-producto {

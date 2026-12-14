@@ -237,16 +237,26 @@ onMounted(cargarProveedores)
     <div class="card shadow-sm border-0 overflow-hidden d-none d-lg-block">
       <div class="table-responsive">
         <table class="table table-striped table-hover tabla-listado align-middle mb-0">
+          <colgroup>
+            <col style="width: 7%" />
+            <col style="width: 15%" />
+            <col style="width: 14%" />
+            <col style="width: 12%" />
+            <col style="width: 19%" />
+            <col style="width: 10%" />
+            <col style="width: 13%" />
+            <col style="width: 10%" />
+          </colgroup>
           <thead class="table-dark-custom">
             <tr>
-              <th scope="col" class="ps-3 py-3" :aria-sort="ariaOrden('proveedor_id')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('proveedor_id', 'ID')" @click="ordenarPor('proveedor_id')">ID <span aria-hidden="true">{{ indicadorOrden('proveedor_id') }}</span></button></th>
-              <th scope="col" class="py-3" :aria-sort="ariaOrden('nombre')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('nombre', 'nombre')" @click="ordenarPor('nombre')">Nombre / Razón Social <span aria-hidden="true">{{ indicadorOrden('nombre') }}</span></button></th>
-              <th scope="col" class="py-3" :aria-sort="ariaOrden('apellido')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('apellido', 'apellido')" @click="ordenarPor('apellido')">Apellido / Denominación <span aria-hidden="true">{{ indicadorOrden('apellido') }}</span></button></th>
+              <th scope="col" class="py-3" :aria-sort="ariaOrden('proveedor_id')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('proveedor_id', 'ID')" @click="ordenarPor('proveedor_id')"><span class="titulo-columna">ID<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('proveedor_id') }}</span></span></button></th>
+              <th scope="col" class="py-3" :aria-sort="ariaOrden('nombre')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('nombre', 'nombre')" @click="ordenarPor('nombre')"><span class="titulo-columna">Nombre / Razón Social<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('nombre') }}</span></span></button></th>
+              <th scope="col" class="py-3" :aria-sort="ariaOrden('apellido')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('apellido', 'apellido')" @click="ordenarPor('apellido')"><span class="titulo-columna">Apellido / Denominación<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('apellido') }}</span></span></button></th>
               <th scope="col" class="py-3">CUIT</th>
-              <th scope="col" class="py-3" :aria-sort="ariaOrden('productos')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('productos', 'productos suministrados')" @click="ordenarPor('productos')">Productos Suministrados <span aria-hidden="true">{{ indicadorOrden('productos') }}</span></button></th>
+              <th scope="col" class="py-3" :aria-sort="ariaOrden('productos')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('productos', 'productos suministrados')" @click="ordenarPor('productos')"><span class="titulo-columna">Productos Suministrados<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('productos') }}</span></span></button></th>
               <th scope="col" class="py-3">Teléfono</th>
-              <th scope="col" class="py-3" :aria-sort="ariaOrden('email')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('email', 'email')" @click="ordenarPor('email')">Email <span aria-hidden="true">{{ indicadorOrden('email') }}</span></button></th>
-              <th scope="col" class="py-3 pe-3" :aria-sort="ariaOrden('direccion')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('direccion', 'dirección')" @click="ordenarPor('direccion')">Dirección <span aria-hidden="true">{{ indicadorOrden('direccion') }}</span></button></th>
+              <th scope="col" class="py-3" :aria-sort="ariaOrden('email')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('email', 'email')" @click="ordenarPor('email')"><span class="titulo-columna">Email<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('email') }}</span></span></button></th>
+              <th scope="col" class="py-3" :aria-sort="ariaOrden('direccion')"><button type="button" class="ordenar-columna" :aria-label="etiquetaOrden('direccion', 'dirección')" @click="ordenarPor('direccion')"><span class="titulo-columna">Dirección<span class="indicador-orden" aria-hidden="true">{{ indicadorOrden('direccion') }}</span></span></button></th>
             </tr>
           </thead>
           <tbody>
@@ -256,7 +266,7 @@ onMounted(cargarProveedores)
               style="cursor: pointer;"
               @click="abrirModalEditar(proveedor)"
             >
-              <td class="ps-3 fw-bold"><button type="button" class="btn p-0 fw-bold text-reset text-decoration-none" :disabled="cargando || guardando || !relacionMultipleDisponible" :aria-label="`Editar proveedor ${proveedor.nombre} ${proveedor.apellido}`" @click.stop="abrirModalEditar(proveedor)">{{ proveedor.proveedor_id }}</button></td>
+              <td class="fw-bold"><button type="button" class="btn p-0 fw-bold text-reset text-decoration-none" :disabled="cargando || guardando || !relacionMultipleDisponible" :aria-label="`Editar proveedor ${proveedor.nombre} ${proveedor.apellido}`" @click.stop="abrirModalEditar(proveedor)">{{ proveedor.proveedor_id }}</button></td>
               <td class="fw-semibold">{{ proveedor.nombre }}</td>
               <td>{{ proveedor.apellido }}</td>
               <td><span class="badge badge-cuit font-monospace">{{ proveedor.cuit }}</span></td>
@@ -267,7 +277,7 @@ onMounted(cargarProveedores)
               </td>
               <td>{{ proveedor.telefono }}</td>
               <td>{{ proveedor.email }}</td>
-              <td class="pe-3 text-secondary">{{ proveedor.direccion }}</td>
+              <td class="text-secondary">{{ proveedor.direccion }}</td>
             </tr>
             <tr v-if="cargando">
               <td colspan="8" class="text-center py-4 text-muted">
@@ -298,7 +308,12 @@ onMounted(cargarProveedores)
 .tabla-listado {
   --bs-table-bg: #ffffff;
   --bs-table-striped-bg: #f2f2f2;
+  table-layout: fixed;
+  width: 100%;
 }
+.tabla-listado th,
+.tabla-listado td { overflow-wrap: anywhere; text-align: center; }
+.tabla-listado td .badge { white-space: normal; text-align: center; }
 
 .proveedor-tarjeta { border: 1px solid #e4dfdc; color: inherit; font: inherit; }
 .proveedor-tarjeta:hover:not(:disabled) { border-color: #b33e14; background-color: #fff8f4; }
@@ -307,15 +322,34 @@ onMounted(cargarProveedores)
 .indicacion-seleccion { color: #b33e14; }
 
 .ordenar-columna {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 0.5rem;
+  justify-content: center;
+  width: 100%;
   padding: 0.25rem 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  text-align: center;
   cursor: pointer;
+}
+.titulo-columna {
+  display: block;
+  position: relative;
+  width: 100%;
+  padding: 0 1.25rem;
+}
+.indicador-orden {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .tabla-listado th,
+  .tabla-listado td { padding-inline: 0.35rem; }
+  .titulo-columna { padding-inline: 0.75rem; }
 }
 .ordenar-columna:hover { color: #ffb38f; }
 .ordenar-columna:focus-visible { outline: 2px solid #ffb38f; outline-offset: 3px; }
@@ -364,6 +398,7 @@ onMounted(cargarProveedores)
 .table-dark-custom th {
   background-color: #231f1d;
   color: #ffffff;
+  vertical-align: middle;
   font-weight: 600;
   font-size: 0.88rem;
   letter-spacing: 0.3px;
